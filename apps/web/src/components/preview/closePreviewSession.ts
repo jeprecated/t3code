@@ -20,6 +20,8 @@ interface ClosePreviewSessionInput<E> {
   readonly snapshot: PreviewSessionSnapshot | null;
   readonly tabId: string;
   readonly threadRef: ScopedThreadRef;
+  /** Also closes a shared Firefox tab in Firefox; otherwise closing only detaches it. */
+  readonly closeExternal?: boolean;
 }
 
 export async function closePreviewSession<E>(
@@ -35,14 +37,19 @@ export async function closePreviewSession<E>(
   if (!keepMounted) beginPreviewSessionClose(input.threadRef, input.tabId);
   const result = await input.closePreview({
     environmentId: input.threadRef.environmentId,
-    input: { threadId: input.threadRef.threadId, tabId: input.tabId },
+    input: {
+      threadId: input.threadRef.threadId,
+      tabId: input.tabId,
+      ...(input.closeExternal ? { closeExternal: true } : {}),
+    },
   });
   if (result._tag === "Failure") {
     cancelPreviewSessionClose(input.threadRef, input.snapshot, input.tabId);
     return result;
   }
   if (keepMounted) beginPreviewSessionClose(input.threadRef, input.tabId);
-  if (input.snapshot) {
+  // Reopening would load the page in T3's own browser, not the Firefox tab it was.
+  if (input.snapshot && !input.snapshot.external) {
     useClosedViewStore.getState().remember({
       kind: "browser",
       threadRef: input.threadRef,

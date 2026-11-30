@@ -171,6 +171,18 @@ export const PreviewStreamHostSetup = Schema.Struct({
 export type PreviewStreamHostSetup = typeof PreviewStreamHostSetup.Type;
 export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
 
+/** The agent profile for tabs in the user's own Firefox, shared through Porthole. */
+export const PORTHOLE_BROWSER_PROFILE_ID = "porthole";
+
+/** A tab in the user's own browser that the server streams and controls instead of Chromium. */
+export const PreviewExternalBrowser = Schema.Struct({
+  provider: Schema.Literal("porthole"),
+  tabId: TrimmedNonEmptyString,
+  windowId: Schema.optional(TrimmedNonEmptyString),
+  machineLabel: Schema.optional(TrimmedNonEmptyString),
+});
+export type PreviewExternalBrowser = typeof PreviewExternalBrowser.Type;
+
 export const PreviewSessionSnapshot = Schema.Struct({
   threadId: TrimmedNonEmptyString,
   tabId: PreviewTabId,
@@ -186,6 +198,7 @@ export const PreviewSessionSnapshot = Schema.Struct({
   /** The server runs this tab in headless Chromium, so the desktop streams it like other clients. */
   headless: Schema.optional(Schema.Boolean),
   automationOwner: Schema.optional(Schema.String),
+  external: Schema.optional(PreviewExternalBrowser),
   reveal: Schema.optional(Schema.Boolean),
   revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),
   updatedAt: Schema.String,
@@ -201,6 +214,13 @@ export const PreviewOpenInput = Schema.Struct({
   colorScheme: Schema.optional(PreviewAppearancePreference),
   zoomFactor: Schema.optional(PreviewZoomFactor),
   reveal: Schema.optional(Schema.Boolean),
+  /** Attaches the shared Firefox tab `tabId`, or opens a new one in a shared window. */
+  external: Schema.optional(
+    Schema.Struct({
+      provider: Schema.Literal("porthole"),
+      tabId: Schema.optional(TrimmedNonEmptyString),
+    }),
+  ),
 });
 export type PreviewOpenInput = typeof PreviewOpenInput.Type;
 
@@ -234,6 +254,8 @@ export type PreviewAdjustInput = typeof PreviewAdjustInput.Type;
 export const PreviewCloseInput = Schema.Struct({
   threadId: ThreadId,
   tabId: Schema.optional(PreviewTabId),
+  /** Also closes an external tab in its own browser; otherwise T3 Code only detaches from it. */
+  closeExternal: Schema.optional(Schema.Boolean),
 });
 export type PreviewCloseInput = typeof PreviewCloseInput.Type;
 
@@ -267,6 +289,28 @@ export const PreviewListResult = Schema.Struct({
   revision: NonNegativeInt,
 });
 export type PreviewListResult = typeof PreviewListResult.Type;
+
+export const PreviewExternalTab = Schema.Struct({
+  provider: Schema.Literal("porthole"),
+  tabId: TrimmedNonEmptyString,
+  windowId: Schema.String,
+  url: Schema.String,
+  title: Schema.String,
+  owner: Schema.optional(Schema.String),
+  viewport: Schema.optional(Schema.Struct({ width: Schema.Number, height: Schema.Number })),
+});
+export type PreviewExternalTab = typeof PreviewExternalTab.Type;
+
+export const PreviewListExternalTabsResult = Schema.Struct({
+  /** Porthole runs on this environment's host. False means show nothing about it. */
+  available: Schema.Boolean,
+  connected: Schema.Boolean,
+  sharedWindows: Schema.Number,
+  statusMessage: Schema.optional(Schema.String),
+  machineSelf: Schema.optional(Schema.String),
+  tabs: Schema.Array(PreviewExternalTab),
+});
+export type PreviewListExternalTabsResult = typeof PreviewListExternalTabsResult.Type;
 
 const PreviewEventBaseSchema = Schema.Struct({
   threadId: TrimmedNonEmptyString,
@@ -423,9 +467,40 @@ export class PreviewClearProfileError extends Schema.TaggedError<PreviewClearPro
   }
 }
 
+export class PreviewExternalBrowserError extends Schema.TaggedError<PreviewExternalBrowserError>()(
+  "PreviewExternalBrowserError",
+  {
+    provider: Schema.Literal("porthole"),
+    reason: Schema.Literals([
+      "unavailable",
+      "not-connected",
+      "no-access",
+      "tab-not-found",
+      "failed",
+    ]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message() {
+    switch (this.reason) {
+      case "unavailable":
+        return "Porthole is not running on this environment's host.";
+      case "not-connected":
+        return "Porthole is not connected to Firefox.";
+      case "no-access":
+        return "No Firefox window is shared. Run `porthole browser share` to share one.";
+      case "tab-not-found":
+        return "This Firefox tab is no longer open or shared.";
+      case "failed":
+        return "Porthole could not open this Firefox tab.";
+    }
+  }
+}
+
 export const PreviewError = Schema.Union([
   PreviewSessionLookupError,
   PreviewInvalidUrlError,
   PreviewControlRequiredError,
+  PreviewExternalBrowserError,
 ]);
 export type PreviewError = typeof PreviewError.Type;

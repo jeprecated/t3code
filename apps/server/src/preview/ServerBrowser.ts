@@ -40,8 +40,11 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
   PreviewClearProfileError,
+  type PreviewError,
   type PreviewEvent,
+  type PreviewListExternalTabsResult,
   type PreviewNavStatus,
+  type PreviewOpenInput,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
   ThreadId,
@@ -98,6 +101,7 @@ import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import { presentAsChrome, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
+import * as ServerBrowserPorthole from "./ServerBrowserPorthole.ts";
 
 const SERVER_HOST_CLIENT_ID = SERVER_BROWSER_AUTOMATION_CLIENT_ID;
 // Each client's report is capped, but the saved catalog is their union, so it has no cap.
@@ -409,6 +413,11 @@ export class ServerBrowser extends Context.Service<
     }) => Effect.Effect<Option.Option<{ readonly path: string; readonly fileName: string }>>;
 
     readonly clearProfile: (profileId: string) => Effect.Effect<void, PreviewClearProfileError>;
+
+    /** Opens a tab; one with `external` attaches or opens a tab in the user's shared Firefox. */
+    readonly open: (input: PreviewOpenInput) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
+    /** Shared Firefox tabs; reports Porthole unavailable, never an error, where it does not run. */
+    readonly listExternalTabs: Effect.Effect<PreviewListExternalTabsResult>;
 
     readonly profileReporter: Effect.Effect<ProfileReporter, never, Scope.Scope>;
   }
@@ -736,6 +745,7 @@ const make = Effect.gen(function* () {
   const host = { platform: yield* HostProcess.Platform, arch: yield* HostProcess.Architecture };
   const manager = yield* PreviewManager.PreviewManager;
   const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
+  const porthole = yield* ServerBrowserPorthole.make;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
@@ -1046,11 +1056,14 @@ const make = Effect.gen(function* () {
             environmentId,
             connectionId,
             focused: true,
-            liveTabs: [...tabs.values()].map((tab) => ({
-              threadId: tab.threadId,
-              tabId: tab.tabId,
-              visible: tab.viewers.size > 0,
-            })),
+            liveTabs: [
+              ...[...tabs.values()].map((tab) => ({
+                threadId: tab.threadId,
+                tabId: tab.tabId,
+                visible: tab.viewers.size > 0,
+              })),
+              ...porthole.liveTabs(),
+            ],
           }),
         ),
       ),
@@ -1212,33 +1225,37 @@ const make = Effect.gen(function* () {
   };
 
   const unloadingTabs = new WeakMap<ServerTab, Promise<void>>();
-  yield* manager.registerBeforeClose((snapshots) =>
-    Effect.promise(async () => {
-      await Promise.all(
-        snapshots.map((snapshot) => {
-          const key = tabKey(snapshot.threadId, snapshot.tabId);
-          const tab = tabs.get(key);
-          if (!tab) {
-            const opening = pendingTabs.get(key);
-            if (!opening) return;
-            closedPendingTabs.add(key);
-            if (!opening.promise) return;
-            const settled = Promise.withResolvers<void>();
-            const timeout = setTimeout(settled.resolve, PAGE_CLOSE_GRACE_MS);
-            void opening.promise.finally(settled.resolve).catch(constVoid);
-            return settled.promise.finally(() => clearTimeout(timeout));
-          }
-          void tab.control.close().catch(constVoid);
-          if (!tab.desktop || tab.dialog !== null) return;
-          const pending = unloadingTabs.get(tab);
-          if (pending) return pending;
-          tab.closing = true;
-          const unloading = unloadDesktopPage(tab.page);
-          unloadingTabs.set(tab, unloading);
-          return unloading;
+  yield* manager.registerBeforeClose((snapshots, { closeExternal }) =>
+    porthole.beforeClose(snapshots, closeExternal).pipe(
+      Effect.andThen(
+        Effect.promise(async () => {
+          await Promise.all(
+            snapshots.map((snapshot) => {
+              const key = tabKey(snapshot.threadId, snapshot.tabId);
+              const tab = tabs.get(key);
+              if (!tab) {
+                const opening = pendingTabs.get(key);
+                if (!opening) return;
+                closedPendingTabs.add(key);
+                if (!opening.promise) return;
+                const settled = Promise.withResolvers<void>();
+                const timeout = setTimeout(settled.resolve, PAGE_CLOSE_GRACE_MS);
+                void opening.promise.finally(settled.resolve).catch(constVoid);
+                return settled.promise.finally(() => clearTimeout(timeout));
+              }
+              void tab.control.close().catch(constVoid);
+              if (!tab.desktop || tab.dialog !== null) return;
+              const pending = unloadingTabs.get(tab);
+              if (pending) return pending;
+              tab.closing = true;
+              const unloading = unloadDesktopPage(tab.page);
+              unloadingTabs.set(tab, unloading);
+              return unloading;
+            }),
+          );
         }),
-      );
-    }),
+      ),
+    ),
   );
 
   const dropTab = (tab: ServerTab, closeSession: boolean, reopening = false) => {
@@ -2044,7 +2061,9 @@ const make = Effect.gen(function* () {
     const snapshot = sessions.find(
       (session) => session.tabId === tabId && session.runtime === "server",
     );
-    if (!snapshot) return yield* new ServerBrowserTabNotFoundError({ threadId, tabId });
+    // Firefox tabs shared through Porthole have no Chromium page.
+    if (!snapshot || ServerBrowserPorthole.isPortholeSnapshot(snapshot))
+      return yield* new ServerBrowserTabNotFoundError({ threadId, tabId });
     return yield* Effect.tryPromise({
       try: () => ensureTab(snapshot),
       catch: (cause) => (isTabNotFound(cause) ? cause : new ServerBrowserLaunchError({ cause })),
@@ -2370,6 +2389,31 @@ const make = Effect.gen(function* () {
     return Promise.race([read, deadline]).finally(() => clearTimeout(timer));
   };
 
+  /** Profiles agents can open, with Firefox while Porthole has a window shared. */
+  const openableProfiles = async () => {
+    const status = profileStatus();
+    return { ...status, profiles: [...status.profiles, ...(await runPromise(porthole.profiles))] };
+  };
+
+  const threadStatusTabs = (threadId: string, agentSessionId: string | undefined) => [
+    ...[...tabs.values()]
+      .filter((candidate) => candidate.threadId === threadId)
+      .map((candidate) => ({
+        tabId: candidate.tabId,
+        url:
+          candidate.page.url() === "about:blank"
+            ? null
+            : (loadErrorOf(candidate)?.url ??
+              ServerBrowserPage.withoutDataPayload(candidate.page.url())),
+        ...(candidate.openerTabId === undefined ? {} : { openerTabId: candidate.openerTabId }),
+        owner: tabOwner(candidate),
+        ownedByCaller: candidate.control.agentId === agentSessionId,
+        visible: isVisible(candidate),
+        ...(candidate.profileId === undefined ? {} : { profileId: candidate.profileId }),
+      })),
+    ...porthole.statusTabs(threadId, agentSessionId),
+  ];
+
   const statusWithTitle = async (
     tab: ServerTab | undefined,
     agentSessionId?: string,
@@ -2382,7 +2426,7 @@ const make = Effect.gen(function* () {
         url: null,
         title: null,
         loading: false,
-        ...profileStatus(),
+        ...(await openableProfiles()),
       };
     }
     const url = ServerBrowserPage.withoutDataPayload(tab.page.url());
@@ -2419,22 +2463,8 @@ const make = Effect.gen(function* () {
         : null,
       viewportSetting: tab.setting,
       ...(viewport ? { viewport } : {}),
-      tabs: [...tabs.values()]
-        .filter((candidate) => candidate.threadId === tab.threadId)
-        .map((candidate) => ({
-          tabId: candidate.tabId,
-          url:
-            candidate.page.url() === "about:blank"
-              ? null
-              : (loadErrorOf(candidate)?.url ??
-                ServerBrowserPage.withoutDataPayload(candidate.page.url())),
-          ...(candidate.openerTabId === undefined ? {} : { openerTabId: candidate.openerTabId }),
-          owner: tabOwner(candidate),
-          ownedByCaller: candidate.control.agentId === agentSessionId,
-          visible: isVisible(candidate),
-          ...(candidate.profileId === undefined ? {} : { profileId: candidate.profileId }),
-        })),
-      ...profileStatus(),
+      tabs: threadStatusTabs(tab.threadId, agentSessionId),
+      ...(await openableProfiles()),
       downloads: tab.downloads.map(({ fileName, path, sizeBytes, url, completedAt }) => ({
         fileName,
         path,
@@ -2817,7 +2847,10 @@ const make = Effect.gen(function* () {
     const owned = [...tabs.values()].filter(
       (tab) => tab.threadId === request.threadId && tab.control.agentId === request.agentSessionId,
     );
-    if (!request.tabIdExplicit && owned.length > 1)
+    if (
+      !request.tabIdExplicit &&
+      owned.length + porthole.ownedCount(request.threadId, request.agentSessionId) > 1
+    )
       throw new BrowserControlInterrupted({
         message:
           "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
@@ -2845,6 +2878,7 @@ const make = Effect.gen(function* () {
   };
 
   const markUsed = (request: PreviewAutomationRequest) => {
+    porthole.markUsed(request.threadId, request.agentSessionId, request.tabId);
     const now = Date.now();
     for (const tab of tabs.values()) {
       if (
@@ -2855,11 +2889,41 @@ const make = Effect.gen(function* () {
     }
   };
 
+  /** The Firefox tab a request targets, when it targets one rather than a Chromium tab. */
+  const portholeTarget = (request: PreviewAutomationRequest) => {
+    if (request.tabId !== undefined) return porthole.get(request.threadId, request.tabId);
+    const external = porthole.latest(request.threadId, request.agentSessionId);
+    const chromium = latestThreadTab(request.threadId, request.agentSessionId);
+    if (!external || !chromium) return external;
+    const ownsExternal = external.control.agentId === request.agentSessionId;
+    const ownsChromium = chromium.control.agentId === request.agentSessionId;
+    if (ownsExternal !== ownsChromium) return ownsExternal ? external : undefined;
+    const visibleExternal = external.viewers.size > 0;
+    const visibleChromium = isVisible(chromium);
+    if (visibleExternal !== visibleChromium) return visibleExternal ? external : undefined;
+    return external.usedAt > chromium.usedAt ? external : undefined;
+  };
+
+  const withThreadTabs = async (
+    status: PreviewAutomationStatus,
+    request: PreviewAutomationRequest,
+  ) => ({
+    ...status,
+    tabs: threadStatusTabs(request.threadId, request.agentSessionId),
+    ...(await openableProfiles()),
+  });
+
   const runOperation = async (
     request: PreviewAutomationRequest,
     deadlineMs: number,
   ): Promise<unknown> => {
     const input = request.input;
+    const external = portholeTarget(request);
+    if (request.operation === "status" && external)
+      return withThreadTabs(
+        (await porthole.run(external, request, deadlineMs)) as PreviewAutomationStatus,
+        request,
+      );
     switch (request.operation) {
       case "status":
         return statusWithTitle(
@@ -2876,6 +2940,19 @@ const make = Effect.gen(function* () {
         const open = input as PreviewAutomationOpenInput;
         const url = open.url === undefined ? undefined : normalizePreviewUrl(open.url);
         const reuse = open.reuseExistingTab ?? true;
+        const agentRequest = { ...request, agentSessionId: request.agentSessionId };
+        const reusedExternal =
+          reuse &&
+          request.tabId !== undefined &&
+          external &&
+          (request.tabIdExplicit || external.control.agentId === request.agentSessionId)
+            ? external
+            : undefined;
+        if (reusedExternal || ServerBrowserPorthole.isPortholeProfile(open.profileId))
+          return withThreadTabs(
+            await porthole.agentOpen(agentRequest, reusedExternal, deadlineMs),
+            request,
+          );
         if (
           reuse &&
           !request.tabIdExplicit &&
@@ -3039,6 +3116,23 @@ const make = Effect.gen(function* () {
         // dropping a late one would leave capture running.
         return tab.control.agent(request.agentSessionId ?? "", () => stopRecording(tab));
       }
+    }
+    if (external) {
+      if (
+        !request.tabIdExplicit &&
+        [...tabs.values()].filter(
+          (tab) =>
+            tab.threadId === request.threadId && tab.control.agentId === request.agentSessionId,
+        ).length +
+          porthole.ownedCount(request.threadId, request.agentSessionId) >
+          1
+      )
+        throw new BrowserControlInterrupted({
+          message:
+            "Multiple tabs belong to this agent session. Pass a tabId from preview_open or preview_status tabs.",
+          reason: "tabRequired",
+        });
+      return porthole.run(external, request, deadlineMs);
     }
     const tab = await requireTab(request);
     // Closing must unblock an action waiting on a dialog, without queueing behind it.
@@ -3316,6 +3410,16 @@ const make = Effect.gen(function* () {
 
   const mirrorManagerEvent = (event: PreviewEvent) =>
     Effect.promise(async () => {
+      if (event.type === "opened" && ServerBrowserPorthole.isPortholeSnapshot(event.snapshot)) {
+        porthole.ensure(event.snapshot);
+        reportLiveTabs();
+        return;
+      }
+      if (event.type === "closed" && porthole.get(event.threadId, event.tabId)) {
+        porthole.drop(event.threadId, event.tabId);
+        reportLiveTabs();
+        return;
+      }
       if (event.type === "opened" && event.snapshot.runtime === "server") {
         const key = tabKey(event.snapshot.threadId, event.snapshot.tabId);
         if (event.snapshot.automationOwner === undefined || pendingTabs.has(key) || tabs.has(key))
@@ -3648,6 +3752,25 @@ const make = Effect.gen(function* () {
   const attachViewer: ServerBrowser["Service"]["attachViewer"] = Effect.fn(
     "ServerBrowser.attachViewer",
   )(function* (input) {
+    const external = yield* porthole.find(input.threadId, input.tabId);
+    if (external)
+      return yield* porthole.attachViewer(external, input).pipe(
+        Effect.catchTags({
+          PortholeBrowserError: (error) =>
+            error.code === "tab_not_found" || error.code === "no_access"
+              ? Effect.sync(() => porthole.gone(external)).pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      new ServerBrowserTabNotFoundError({
+                        threadId: input.threadId,
+                        tabId: input.tabId,
+                      }),
+                    ),
+                  ),
+                )
+              : Effect.fail(new ServerBrowserLaunchError({ cause: error })),
+        }),
+      );
     const tab = yield* findTab(input.threadId, input.tabId);
     const output = yield* Queue.make<ServerBrowserViewerOutput>({
       capacity: VIEWER_OUTPUT_LIMIT,
@@ -3953,7 +4076,8 @@ const make = Effect.gen(function* () {
         const snapshot = sessions.find(
           (session) => session.tabId === key.tabId && session.runtime === "server",
         );
-        if (snapshot) yield* Effect.promise(() => ensureTab(snapshot).catch(constVoid));
+        if (snapshot && !ServerBrowserPorthole.isPortholeSnapshot(snapshot))
+          yield* Effect.promise(() => ensureTab(snapshot).catch(constVoid));
       }).pipe(Effect.ignore),
     ),
     Effect.forkScoped,
@@ -4007,8 +4131,16 @@ const make = Effect.gen(function* () {
       catch: (cause) => new PreviewClearProfileError({ profileId, cause }),
     });
 
+  const open: ServerBrowser["Service"]["open"] = Effect.fn("ServerBrowser.open")(function* (input) {
+    const { external, ...rest } = input;
+    if (!external) return yield* manager.open(rest);
+    return (yield* porthole.open({ ...rest, external })).snapshot;
+  });
+
   return ServerBrowser.of({
     attachViewer,
+    open,
+    listExternalTabs: porthole.listExternalTabs(),
     clearProfile,
     profileReporter,
     openDownload,

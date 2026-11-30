@@ -88,25 +88,31 @@ export function BrowserTabMenu({
         ? `preset:${tab.viewport.presetId}`
         : "custom";
 
+  // A shared Firefox tab keeps Firefox's own size and settings; closing it here only detaches it.
+  const firefoxTab = tab.external?.provider === "porthole";
   const closeAction: MenuAction = {
     id: "close",
     title: gt`Close tab`,
     image: "xmark",
     attributes: { destructive: true, disabled: !canClose },
   };
+  const closeActions: MenuAction[] = firefoxTab
+    ? [
+        closeAction,
+        {
+          id: "close-in-firefox",
+          title: gt`Close tab in Firefox`,
+          image: "xmark.square",
+          attributes: { destructive: true, disabled: !canClose },
+        },
+      ]
+    : [closeAction];
   const deviceUrl = tunnelOff ? null : loopbackUrlForDevice(browserTabUrl(tab));
   // The device preview has its own webview and tunnel, so it doesn't wait for the stream.
   const openOnDevice: MenuAction[] = deviceUrl
     ? [{ id: "open-on-device", title: gt`Open on this device`, image: "iphone" }]
     : [];
-  const actions: MenuAction[] = [
-    ...openOnDevice,
-    ...(onPaste
-      ? [{ id: "paste", title: gt({ context: "verb" })`Paste`, image: "doc.on.clipboard" }]
-      : []),
-    ...(onReleaseControl
-      ? [{ id: "release-control", title: gt`Release control`, image: "hand.raised" }]
-      : []),
+  const tabSettings: MenuAction[] = [
     { id: "hard-reload", title: gt`Hard reload`, image: "arrow.clockwise.circle" },
     {
       id: "appearance",
@@ -147,7 +153,17 @@ export function BrowserTabMenu({
         { id: "clear:cache", title: gt`Clear cache`, attributes: { destructive: true } },
       ],
     },
-    closeAction,
+  ];
+  const actions: MenuAction[] = [
+    ...openOnDevice,
+    ...(onPaste
+      ? [{ id: "paste", title: gt({ context: "verb" })`Paste`, image: "doc.on.clipboard" }]
+      : []),
+    ...(onReleaseControl
+      ? [{ id: "release-control", title: gt`Release control`, image: "hand.raised" }]
+      : []),
+    ...(firefoxTab ? [] : tabSettings),
+    ...closeActions,
   ];
 
   const run = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
@@ -156,8 +172,9 @@ export function BrowserTabMenu({
   };
 
   const onAction = (id: string) => {
-    if (id === "close") {
-      void close({ environmentId, input: target }).then((result) => {
+    if (id === "close" || id === "close-in-firefox") {
+      const input = id === "close" ? target : { ...target, closeExternal: true };
+      void close({ environmentId, input }).then((result) => {
         if (result._tag === "Failure") Dialog.alert(m(msg("Could not close this browser tab")));
       });
       return;
@@ -197,7 +214,7 @@ export function BrowserTabMenu({
       accessible
       accessibilityLabel={gt`Browser tab options`}
       accessibilityRole="button"
-      actions={streaming ? actions : [...openOnDevice, closeAction]}
+      actions={streaming ? actions : [...openOnDevice, ...closeActions]}
       onPressAction={({ nativeEvent }) => onAction(nativeEvent.event)}
     >
       <ControlPill icon="ellipsis" accessibilityLabel={gt`Browser tab options`} />

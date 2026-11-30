@@ -1,4 +1,4 @@
-import type { DesktopPreviewColorScheme } from "@t3tools/contracts";
+import type { DesktopPreviewColorScheme, PreviewExternalTab } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
 
@@ -53,6 +53,14 @@ interface Props {
   profileName: string | undefined;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
+  /** Shared Firefox tabs to attach; absent where Porthole does not run. */
+  firefox?: {
+    readonly tabs: ReadonlyArray<PreviewExternalTab>;
+    readonly canOpen: boolean;
+    readonly onAttach: (tabId?: string) => void;
+  };
+  /** This tab is a shared Firefox tab, which keeps Firefox's own size and settings. */
+  firefoxTab?: { readonly onCloseInFirefox: () => void };
 }
 
 const MenuTriggerButton = () => {
@@ -88,6 +96,8 @@ export function PreviewMoreMenu({
   profileName,
   findShortcutLabel,
   move,
+  firefox,
+  firefoxTab,
 }: Props) {
   const gt = useGT();
   const m = useMessages();
@@ -103,9 +113,33 @@ export function PreviewMoreMenu({
             {findShortcutLabel ? <MenuShortcut>{findShortcutLabel}</MenuShortcut> : null}
           </MenuItem>
         ) : null}
-        <MenuItem onClick={actions.hardReload} disabled={disabled}>
-          <T>Hard reload</T>
-        </MenuItem>
+        {firefox ? (
+          <MenuSub>
+            <MenuSubTrigger>
+              <T>Attach Firefox tab</T>
+            </MenuSubTrigger>
+            <MenuSubPopup className="max-w-72">
+              <MenuItem onClick={() => firefox.onAttach()} disabled={!firefox.canOpen}>
+                <T>New Firefox tab</T>
+              </MenuItem>
+              {firefox.tabs.length > 0 ? <MenuSeparator /> : null}
+              {firefox.tabs.map((tab) => (
+                <MenuItem key={tab.tabId} onClick={() => firefox.onAttach(tab.tabId)}>
+                  <span className="min-w-0 truncate">{tab.title || tab.url}</span>
+                </MenuItem>
+              ))}
+            </MenuSubPopup>
+          </MenuSub>
+        ) : null}
+        {firefoxTab ? (
+          <MenuItem onClick={firefoxTab.onCloseInFirefox}>
+            <T>Close tab in Firefox</T>
+          </MenuItem>
+        ) : (
+          <MenuItem onClick={actions.hardReload} disabled={disabled}>
+            <T>Hard reload</T>
+          </MenuItem>
+        )}
         {actions.openDevTools ? (
           <MenuItem onClick={actions.openDevTools} disabled={disabled}>
             <T>Open DevTools</T>
@@ -119,90 +153,96 @@ export function PreviewMoreMenu({
           </MenuItem>
         ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
-        <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
-          {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
-        </MenuItem>
-        <MenuSub>
-          <MenuSubTrigger disabled={disabled}>
-            <T>Appearance</T>
-          </MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuRadioGroup
-              value={colorScheme}
-              onValueChange={(value) => actions.setColorScheme(value as DesktopPreviewColorScheme)}
-            >
-              {COLOR_SCHEME_OPTIONS.map((option) => (
-                <MenuRadioItem key={option.value} value={option.value}>
-                  {m(option.label)}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-        <MenuSeparator />
-        <MenuItem
-          closeOnClick={false}
-          onClick={(event: React.MouseEvent) => event.preventDefault()}
-          className="justify-between"
-          disabled={disabled}
-        >
-          <span>
-            <T>Zoom</T>
-          </span>
-          <span className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon-xs"
-              type="button"
-              onClick={actions.zoomOut}
-              aria-label={gt`Zoom out`}
+        {firefoxTab ? null : (
+          <>
+            <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
+              {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
+            </MenuItem>
+            <MenuSub>
+              <MenuSubTrigger disabled={disabled}>
+                <T>Appearance</T>
+              </MenuSubTrigger>
+              <MenuSubPopup>
+                <MenuRadioGroup
+                  value={colorScheme}
+                  onValueChange={(value) =>
+                    actions.setColorScheme(value as DesktopPreviewColorScheme)
+                  }
+                >
+                  {COLOR_SCHEME_OPTIONS.map((option) => (
+                    <MenuRadioItem key={option.value} value={option.value}>
+                      {m(option.label)}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuSubPopup>
+            </MenuSub>
+            <MenuSeparator />
+            <MenuItem
+              closeOnClick={false}
+              onClick={(event: React.MouseEvent) => event.preventDefault()}
+              className="justify-between"
               disabled={disabled}
             >
-              <Minus />
-            </Button>
-            <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">
-              {zoomLabel}
-            </span>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              type="button"
-              onClick={actions.zoomIn}
-              aria-label={gt`Zoom in`}
-              disabled={disabled}
-            >
-              <PlusIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              type="button"
-              onClick={actions.resetZoom}
-              aria-label={gt`Reset zoom`}
-              disabled={disabled}
-            >
-              <RotateCcw />
-            </Button>
-          </span>
-        </MenuItem>
-        <MenuSeparator />
-        <MenuGroup>
-          {profileName ? (
-            <MenuGroupLabel className="max-w-64">
-              <span className="block truncate">
-                <T>
-                  Profile: <Var>{profileName}</Var>
-                </T>
+              <span>
+                <T>Zoom</T>
               </span>
-            </MenuGroupLabel>
-          ) : null}
-          <MenuItem onClick={actions.clearCookies}>
-            <T>Clear cookies</T>
-          </MenuItem>
-          <MenuItem onClick={actions.clearCache}>
-            <T>Clear cache</T>
-          </MenuItem>
-        </MenuGroup>
+              <span className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="icon-xs"
+                  type="button"
+                  onClick={actions.zoomOut}
+                  aria-label={gt`Zoom out`}
+                  disabled={disabled}
+                >
+                  <Minus />
+                </Button>
+                <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">
+                  {zoomLabel}
+                </span>
+                <Button
+                  variant="outline"
+                  size="icon-xs"
+                  type="button"
+                  onClick={actions.zoomIn}
+                  aria-label={gt`Zoom in`}
+                  disabled={disabled}
+                >
+                  <PlusIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  type="button"
+                  onClick={actions.resetZoom}
+                  aria-label={gt`Reset zoom`}
+                  disabled={disabled}
+                >
+                  <RotateCcw />
+                </Button>
+              </span>
+            </MenuItem>
+            <MenuSeparator />
+            <MenuGroup>
+              {profileName ? (
+                <MenuGroupLabel className="max-w-64">
+                  <span className="block truncate">
+                    <T>
+                      Profile: <Var>{profileName}</Var>
+                    </T>
+                  </span>
+                </MenuGroupLabel>
+              ) : null}
+              <MenuItem onClick={actions.clearCookies}>
+                <T>Clear cookies</T>
+              </MenuItem>
+              <MenuItem onClick={actions.clearCache}>
+                <T>Clear cache</T>
+              </MenuItem>
+            </MenuGroup>
+          </>
+        )}
       </MenuPopup>
     </Menu>
   );
