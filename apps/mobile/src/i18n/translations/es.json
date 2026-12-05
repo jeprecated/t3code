@@ -10202,6 +10202,10 @@
   "62a91d7d9601d676": "Componentes de la interfaz",
   "2fbd421139ce3c29": "Atrás",
   "515074fe681f38bb": "Volver al inicio",
+  "56758a8b432c031e": "{count, plural, one {Listó categorías de hilos {count} vez} other {Listó categorías de hilos {count} veces}}",
+  "d54b6c7ca5655aa0": "{count, plural, one {Intentó listar categorías de hilos {count} vez} other {Intentó listar categorías de hilos {count} veces}}",
+  "a2d3677886f7d0b4": "{count, plural, one {Categorizó hilos {count} vez} other {Categorizó hilos {count} veces}}",
+  "6accc19f0c9a6fdf": "{count, plural, one {Intentó categorizar hilos {count} vez} other {Intentó categorizar hilos {count} veces}}",
   "ca91bde751481f6e": "Ruta no encontrada",
   "fa7ad42d8043440e": "Volver al inicio",
   "398d542a78877bd4": "Comentar la cita",
@@ -10275,8 +10279,18 @@
       "count",
       "plural",
       {
-        "one": [["titles"], " está en otra máquina."],
-        "other": [["titles"], " están en otra máquina."]
+        "one": [
+          [
+            "titles"
+          ],
+          " está en otra máquina."
+        ],
+        "other": [
+          [
+            "titles"
+          ],
+          " están en otra máquina."
+        ]
       }
     ]
   ],
@@ -10838,10 +10852,28 @@
   "0a58171324dc365f": "No se pudo abrir la vista previa",
   "7a3a623d99a79a3f": "No se pudo cargar el archivo. Inténtalo de nuevo.",
   "4f032015bc741cc7": "Vuelve a conectarte a este entorno e inténtalo de nuevo. Puede que el archivo se haya movido o eliminado.",
-  "13cfc0f405e9b0cf": ["No se encontró el archivo en ", ["path"], "."],
+  "13cfc0f405e9b0cf": [
+    "No se encontró el archivo en ",
+    [
+      "path"
+    ],
+    "."
+  ],
   "57a3351e8b33d2a4": "Vuelve a adjuntar el archivo y reinténtalo.",
-  "adb036f0d403a9a7": ["Desactivar ", ["label"], " en los entornos seleccionados"],
-  "263ba5964fbd81ec": ["Activar ", ["label"], " en los entornos seleccionados"],
+  "adb036f0d403a9a7": [
+    "Desactivar ",
+    [
+      "label"
+    ],
+    " en los entornos seleccionados"
+  ],
+  "263ba5964fbd81ec": [
+    "Activar ",
+    [
+      "label"
+    ],
+    " en los entornos seleccionados"
+  ],
   "53207498f814efe0": "Mixto · Desactivar",
   "fd569def3acc6750": "Mixto · Activar",
   "8068c7a69e78a089": "Descartar mensaje",
@@ -11002,7 +11034,12 @@
   "b550d04490078bda": "Así los agentes de aquí podrán iniciar hilos en cada máquina que elijas, enviarles mensajes y esperarlos. Cada vínculo aparece en Clientes autorizados, en Compartir y acceso de esa máquina, donde se puede revocar.",
   "c2553b323479499a": "Esta app no conoce otras máquinas. Añádelas primero en Entornos.",
   "03860d65c4052ab5": "Comprobando qué máquinas ya están vinculadas…",
-  "78258a630e2c20fe": ["Vinculado desde ", ["environment"]],
+  "78258a630e2c20fe": [
+    "Vinculado desde ",
+    [
+      "environment"
+    ]
+  ],
   "795a90347cecb382": "Caducado. Vuelve a vincularlo con un código de emparejamiento nuevo.",
   "5b60debdda719afc": "No responde en este momento.",
   "03620c7b7897054d": [
@@ -11010,8 +11047,20 @@
       "count",
       "plural",
       {
-        "one": ["Caduca en ", ["count"], " día"],
-        "other": ["Caduca en ", ["count"], " días"]
+        "one": [
+          "Caduca en ",
+          [
+            "count"
+          ],
+          " día"
+        ],
+        "other": [
+          "Caduca en ",
+          [
+            "count"
+          ],
+          " días"
+        ]
       }
     ]
   ],
@@ -11564,9 +11613,28 @@
   "406bfbc6b51dda02": "No se informó de ninguna comprobación.",
   "aae32516bbde10a3": "Abrir la conversación resuelta en el resumen",
   "27322e827210ee7b": "Abrir la conversación sin resolver en el resumen",
-  "9a6397f82ad26163": ["Abrir la conversación resuelta en ", ["path"]],
-  "2ea75752b27ee653": ["Abrir la conversación sin resolver en ", ["path"]],
-  "61f42539358d6835": ["Ver el commit ", ["sha"], ", ", ["headline"]],
+  "9a6397f82ad26163": [
+    "Abrir la conversación resuelta en ",
+    [
+      "path"
+    ]
+  ],
+  "2ea75752b27ee653": [
+    "Abrir la conversación sin resolver en ",
+    [
+      "path"
+    ]
+  ],
+  "61f42539358d6835": [
+    "Ver el commit ",
+    [
+      "sha"
+    ],
+    ", ",
+    [
+      "headline"
+    ]
+  ],
   "928d3424675dfce4": [
     {
       "t": "Text",
@@ -11784,16 +11852,33 @@
   "e53efea34895f488": "Actualización lista",
   "e0f68c2e11d6a0a1": "Reiniciando…",
   "18040c4f55f3b533": "Versión",
-  "89607fc089432360": ["¿Borrar la caché de ", ["environment"], "?"],
+  "89607fc089432360": [
+    "¿Borrar la caché de ",
+    [
+      "environment"
+    ],
+    "?"
+  ],
   "439396cf73bd66d6": "Esto quita los hilos sin conexión, los metadatos del servidor y las ramas en caché de este entorno. La conexión guardada y las credenciales se mantienen.",
   "8c213eeb0e2cd68e": "Borrar caché",
   "2c12a2c23d8a9c52": "¿Borrar todas las cachés del cliente?",
   "e1a3b3c72fc2b1b5": "Esto quita los datos sin conexión de todos los entornos. Las conexiones, credenciales, datos de la cuenta y preferencias de la app se mantienen.",
   "8edd95f4b3296668": "Borrar todas las cachés",
   "e71312b4146fa272": "Cachés de entornos",
-  "07c08d8848b6b769": ["Borrar ", ["size"]],
+  "07c08d8848b6b769": [
+    "Borrar ",
+    [
+      "size"
+    ]
+  ],
   "3a006fac1ccf309d": "Borrar cachés",
-  "990fbcf67ee6866e": ["Borrar ", ["size"], " de datos en caché"],
+  "990fbcf67ee6866e": [
+    "Borrar ",
+    [
+      "size"
+    ],
+    " de datos en caché"
+  ],
   "4a9e45a2d7e44691": "Almacenamiento no disponible",
   "ee234513269da311": "Reinicia la app e inténtalo de nuevo.",
   "5b5ace0d962333ba": "Inspeccionando los datos en caché…",
@@ -11971,6 +12056,8 @@
   "3df28e6504fad0c4": "Usa el filtro de arriba para seleccionar un entorno conectado.",
   "5debd2174f396089": "Los checkouts de proyecto seleccionados usan valores distintos",
   "2e07ac73a545eb58": "Los entornos seleccionados usan valores distintos",
+  "e3ae45753028889c": "Workspaces de Jujutsu",
+  "aa121d387bea3911": "Crea worktrees con jj para que también aparezcan en jj. Requiere jj 0.46+.",
   "3c65f5fcf5915911": "Mixto",
   "373a91e6afc23b7b": [
     "Algunos ajustes los gestiona ",
@@ -12298,8 +12385,18 @@
   "0014ce0aaf1bd68a": "Solo lectura",
   "048b8a737af895ac": "Aún no hay nada en este hilo.",
   "d148218513d9950a": "Únete a una red en la que esté, como su red de Tailscale, y vuelve a intentarlo. Puedes seguir leyendo aquí.",
-  "182f9f0359f6e72d": [["denial"], " Cambia el modo de este hilo para continuar."],
-  "15fbf832826c8bb5": ["Cambiar a ", ["mode"]],
+  "182f9f0359f6e72d": [
+    [
+      "denial"
+    ],
+    " Cambia el modo de este hilo para continuar."
+  ],
+  "15fbf832826c8bb5": [
+    "Cambiar a ",
+    [
+      "mode"
+    ]
+  ],
   "191fbce0f977ee6b": "App",
   "bdbb9f9945e2b8cf": "Salir de pantalla completa",
   "d3a4862f72c90c1e": "No se puede mostrar esta app.",
@@ -12697,12 +12794,23 @@
   "fb66d39aaa1fec32": ["Abrir el chat lateral ", ["title"], ", necesita aprobación"],
   "3ed6c4abd72e6b31": ["Abrir el chat lateral ", ["title"], ", necesita una respuesta"],
   "0393de22f4c75ab3": "Chats laterales",
-  "7f2677966de2725a": ["Flujo de trabajo ", ["label"], ", ", ["status"]],
+  "7f2677966de2725a": [
+    "Flujo de trabajo ",
+    [
+      "label"
+    ],
+    ", ",
+    [
+      "status"
+    ]
+  ],
   "f59949f88261d67a": "Contrae el flujo de trabajo",
   "b176915355b94aa1": "Abre la fase actual",
   "c61cc5c2f6e0f609": [
     "Fase ",
-    ["title"],
+    [
+      "title"
+    ],
     ", ",
     [
       "tone",
@@ -12716,12 +12824,16 @@
       }
     ],
     ", ",
-    ["count"],
+    [
+      "count"
+    ],
     " completadas"
   ],
   "214c1d6ba0c990d9": [
     "Fase ",
-    ["title"],
+    [
+      "title"
+    ],
     ", ",
     [
       "tone",
@@ -12874,6 +12986,7 @@
   "612d4933262f05d8": "Abre el hilo. Desliza a la izquierda para resolverlo.",
   "b24786c2d168ef2b": "Abre el hilo. Desliza a la izquierda para resolver o posponer.",
   "898d04352debc06e": "Abre el hilo",
+  "127061a3af8ae5c0": "En ejecución",
   "a94f4f487f873c7c": "Borrador",
   "79e1c2414afe8ab5": "Se envía al reconectar",
   "b0ee53f27b5d15c8": ["Nuevo hilo en ", ["branch"]],
@@ -13538,5 +13651,6 @@
         "other": ["Intentó revisar los servidores MCP ", ["count"], " veces"]
       }
     ]
-  ]
+  ],
+  "688d79bef85d5c43": "Cerrar pestaña en Firefox"
 }

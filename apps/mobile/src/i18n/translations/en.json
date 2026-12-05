@@ -10026,6 +10026,10 @@
   "62a91d7d9601d676": "UI components",
   "2fbd421139ce3c29": "Go back",
   "515074fe681f38bb": "Return home",
+  "56758a8b432c031e": "{count, plural, one {Listed thread categories {count} time} other {Listed thread categories {count} times}}",
+  "d54b6c7ca5655aa0": "{count, plural, one {Tried to list thread categories {count} time} other {Tried to list thread categories {count} times}}",
+  "a2d3677886f7d0b4": "{count, plural, one {Categorized threads {count} time} other {Categorized threads {count} times}}",
+  "6accc19f0c9a6fdf": "{count, plural, one {Tried to categorize threads {count} time} other {Tried to categorize threads {count} times}}",
   "ca91bde751481f6e": "Route not found",
   "fa7ad42d8043440e": "Return home",
   "398d542a78877bd4": "Comment on quote",
@@ -10099,8 +10103,18 @@
       "count",
       "plural",
       {
-        "one": [["titles"], " is on another machine."],
-        "other": [["titles"], " are on another machine."]
+        "one": [
+          [
+            "titles"
+          ],
+          " is on another machine."
+        ],
+        "other": [
+          [
+            "titles"
+          ],
+          " are on another machine."
+        ]
       }
     ]
   ],
@@ -10646,10 +10660,28 @@
   "0a58171324dc365f": "Could not open preview",
   "7a3a623d99a79a3f": "The file could not be loaded. Please try again.",
   "4f032015bc741cc7": "Reconnect to this environment and try again. The file may have been moved or deleted.",
-  "13cfc0f405e9b0cf": ["The file was not found at ", ["path"], "."],
+  "13cfc0f405e9b0cf": [
+    "The file was not found at ",
+    [
+      "path"
+    ],
+    "."
+  ],
   "57a3351e8b33d2a4": "Attach the file again and retry.",
-  "adb036f0d403a9a7": ["Set ", ["label"], " off for selected environments"],
-  "263ba5964fbd81ec": ["Set ", ["label"], " on for selected environments"],
+  "adb036f0d403a9a7": [
+    "Set ",
+    [
+      "label"
+    ],
+    " off for selected environments"
+  ],
+  "263ba5964fbd81ec": [
+    "Set ",
+    [
+      "label"
+    ],
+    " on for selected environments"
+  ],
   "53207498f814efe0": "Mixed · Set off",
   "fd569def3acc6750": "Mixed · Set on",
   "8068c7a69e78a089": "Dismiss message",
@@ -10805,7 +10837,12 @@
   "b550d04490078bda": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
   "c2553b323479499a": "This app knows no other machines. Add them under Environments first.",
   "03860d65c4052ab5": "Checking which machines are already linked…",
-  "78258a630e2c20fe": ["Linked from ", ["environment"]],
+  "78258a630e2c20fe": [
+    "Linked from ",
+    [
+      "environment"
+    ]
+  ],
   "795a90347cecb382": "Expired. Link it again with a new pairing code.",
   "5b60debdda719afc": "Not answering right now.",
   "03620c7b7897054d": [
@@ -10813,8 +10850,20 @@
       "count",
       "plural",
       {
-        "one": ["Expires in ", ["count"], " day"],
-        "other": ["Expires in ", ["count"], " days"]
+        "one": [
+          "Expires in ",
+          [
+            "count"
+          ],
+          " day"
+        ],
+        "other": [
+          "Expires in ",
+          [
+            "count"
+          ],
+          " days"
+        ]
       }
     ]
   ],
@@ -11373,9 +11422,28 @@
   "406bfbc6b51dda02": "No checks reported.",
   "aae32516bbde10a3": "Open resolved discussion in the overview",
   "27322e827210ee7b": "Open unresolved discussion in the overview",
-  "9a6397f82ad26163": ["Open resolved discussion in ", ["path"]],
-  "2ea75752b27ee653": ["Open unresolved discussion in ", ["path"]],
-  "61f42539358d6835": ["View commit ", ["sha"], ", ", ["headline"]],
+  "9a6397f82ad26163": [
+    "Open resolved discussion in ",
+    [
+      "path"
+    ]
+  ],
+  "2ea75752b27ee653": [
+    "Open unresolved discussion in ",
+    [
+      "path"
+    ]
+  ],
+  "61f42539358d6835": [
+    "View commit ",
+    [
+      "sha"
+    ],
+    ", ",
+    [
+      "headline"
+    ]
+  ],
   "928d3424675dfce4": [
     {
       "t": "Text",
@@ -11594,16 +11662,33 @@
   "e53efea34895f488": "Update ready",
   "e0f68c2e11d6a0a1": "Restarting…",
   "18040c4f55f3b533": "Version",
-  "89607fc089432360": ["Clear cache for ", ["environment"], "?"],
+  "89607fc089432360": [
+    "Clear cache for ",
+    [
+      "environment"
+    ],
+    "?"
+  ],
   "439396cf73bd66d6": "This removes offline threads, server metadata, and cached branches for this environment. The saved connection and credentials stay intact.",
   "8c213eeb0e2cd68e": "Clear Cache",
   "2c12a2c23d8a9c52": "Clear all client caches?",
   "e1a3b3c72fc2b1b5": "This removes offline data for every environment. Connections, credentials, account data, and app preferences stay intact.",
   "8edd95f4b3296668": "Clear All Caches",
   "e71312b4146fa272": "Environment caches",
-  "07c08d8848b6b769": ["Clear ", ["size"]],
+  "07c08d8848b6b769": [
+    "Clear ",
+    [
+      "size"
+    ]
+  ],
   "3a006fac1ccf309d": "Clear caches",
-  "990fbcf67ee6866e": ["Clear ", ["size"], " of cached data"],
+  "990fbcf67ee6866e": [
+    "Clear ",
+    [
+      "size"
+    ],
+    " of cached data"
+  ],
   "4a9e45a2d7e44691": "Storage unavailable",
   "ee234513269da311": "Restart the app and try again.",
   "5b5ace0d962333ba": "Inspecting cached data…",
@@ -11776,6 +11861,8 @@
   "3df28e6504fad0c4": "Use the filter above to select a connected environment.",
   "5debd2174f396089": "Selected project checkouts use different values",
   "2e07ac73a545eb58": "Selected environments use different values",
+  "e3ae45753028889c": "Jujutsu workspaces",
+  "aa121d387bea3911": "Create worktrees with jj so they show up in jj too. Needs jj 0.46+.",
   "3c65f5fcf5915911": "Mixed",
   "373a91e6afc23b7b": [
     "Some settings are managed by ",
@@ -12097,8 +12184,18 @@
   "0014ce0aaf1bd68a": "Read-only",
   "048b8a737af895ac": "Nothing in this thread yet.",
   "d148218513d9950a": "Join a network it is on, such as its Tailscale network, and try again. You can keep reading here.",
-  "182f9f0359f6e72d": [["denial"], " Switch this thread's mode to continue."],
-  "15fbf832826c8bb5": ["Switch to ", ["mode"]],
+  "182f9f0359f6e72d": [
+    [
+      "denial"
+    ],
+    " Switch this thread's mode to continue."
+  ],
+  "15fbf832826c8bb5": [
+    "Switch to ",
+    [
+      "mode"
+    ]
+  ],
   "191fbce0f977ee6b": "App",
   "bdbb9f9945e2b8cf": "Exit full screen",
   "d3a4862f72c90c1e": "This app cannot be shown.",
@@ -12495,11 +12592,21 @@
   "fb66d39aaa1fec32": ["Open side chat ", ["title"], ", needs approval"],
   "3ed6c4abd72e6b31": ["Open side chat ", ["title"], ", needs input"],
   "0393de22f4c75ab3": "Side chats",
-  "7f2677966de2725a": [["label"], " workflow, ", ["status"]],
+  "7f2677966de2725a": [
+    [
+      "label"
+    ],
+    " workflow, ",
+    [
+      "status"
+    ]
+  ],
   "f59949f88261d67a": "Collapses the workflow",
   "b176915355b94aa1": "Opens the current phase",
   "c61cc5c2f6e0f609": [
-    ["title"],
+    [
+      "title"
+    ],
     " phase, ",
     [
       "tone",
@@ -12513,11 +12620,15 @@
       }
     ],
     ", ",
-    ["count"],
+    [
+      "count"
+    ],
     " completed"
   ],
   "214c1d6ba0c990d9": [
-    ["title"],
+    [
+      "title"
+    ],
     " phase, ",
     [
       "tone",
@@ -12668,6 +12779,7 @@
   "612d4933262f05d8": "Opens the thread. Swipe left to settle.",
   "b24786c2d168ef2b": "Opens the thread. Swipe left for settle and snooze actions.",
   "898d04352debc06e": "Opens the thread",
+  "127061a3af8ae5c0": "Running",
   "a94f4f487f873c7c": "Draft",
   "79e1c2414afe8ab5": "Sends on reconnect",
   "b0ee53f27b5d15c8": ["New thread on ", ["branch"]],
@@ -13323,5 +13435,6 @@
         "other": ["Tried to check MCP servers ", ["count"], " times"]
       }
     ]
-  ]
+  ],
+  "688d79bef85d5c43": "Close tab in Firefox"
 }

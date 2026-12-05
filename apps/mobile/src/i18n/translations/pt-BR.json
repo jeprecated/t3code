@@ -10192,6 +10192,10 @@
   "62a91d7d9601d676": "Componentes de interface",
   "2fbd421139ce3c29": "Voltar",
   "515074fe681f38bb": "Voltar ao início",
+  "56758a8b432c031e": "{count, plural, one {Listou as categorias de threads {count} vez} other {Listou as categorias de threads {count} vezes}}",
+  "d54b6c7ca5655aa0": "{count, plural, one {Tentou listar as categorias de threads {count} vez} other {Tentou listar as categorias de threads {count} vezes}}",
+  "a2d3677886f7d0b4": "{count, plural, one {Categorizou as threads {count} vez} other {Categorizou as threads {count} vezes}}",
+  "6accc19f0c9a6fdf": "{count, plural, one {Tentou categorizar as threads {count} vez} other {Tentou categorizar as threads {count} vezes}}",
   "ca91bde751481f6e": "Rota não encontrada",
   "fa7ad42d8043440e": "Voltar ao início",
   "398d542a78877bd4": "Comentar citação",
@@ -10265,8 +10269,18 @@
       "count",
       "plural",
       {
-        "one": [["titles"], " está em outra máquina."],
-        "other": [["titles"], " estão em outra máquina."]
+        "one": [
+          [
+            "titles"
+          ],
+          " está em outra máquina."
+        ],
+        "other": [
+          [
+            "titles"
+          ],
+          " estão em outra máquina."
+        ]
       }
     ]
   ],
@@ -10822,10 +10836,28 @@
   "0a58171324dc365f": "Não foi possível abrir a pré-visualização",
   "7a3a623d99a79a3f": "Não foi possível carregar o arquivo. Tente novamente.",
   "4f032015bc741cc7": "Reconecte a este ambiente e tente novamente. O arquivo pode ter sido movido ou excluído.",
-  "13cfc0f405e9b0cf": ["O arquivo não foi encontrado em ", ["path"], "."],
+  "13cfc0f405e9b0cf": [
+    "O arquivo não foi encontrado em ",
+    [
+      "path"
+    ],
+    "."
+  ],
   "57a3351e8b33d2a4": "Anexe o arquivo novamente e tente de novo.",
-  "adb036f0d403a9a7": ["Desativar ", ["label"], " nos ambientes selecionados"],
-  "263ba5964fbd81ec": ["Ativar ", ["label"], " nos ambientes selecionados"],
+  "adb036f0d403a9a7": [
+    "Desativar ",
+    [
+      "label"
+    ],
+    " nos ambientes selecionados"
+  ],
+  "263ba5964fbd81ec": [
+    "Ativar ",
+    [
+      "label"
+    ],
+    " nos ambientes selecionados"
+  ],
   "53207498f814efe0": "Misto · Desativar",
   "fd569def3acc6750": "Misto · Ativar",
   "8068c7a69e78a089": "Dispensar mensagem",
@@ -10985,7 +11017,12 @@
   "b550d04490078bda": "Os agentes daqui poderão então iniciar threads em cada máquina escolhida, enviar mensagens e aguardá-las. Cada vínculo aparece em Clientes autorizados em Compartilhamento e acesso da respectiva máquina, onde pode ser revogado.",
   "c2553b323479499a": "Este app não conhece outras máquinas. Adicione-as primeiro em Ambientes.",
   "03860d65c4052ab5": "Verificando quais máquinas já estão vinculadas…",
-  "78258a630e2c20fe": ["Vinculado a partir de ", ["environment"]],
+  "78258a630e2c20fe": [
+    "Vinculado a partir de ",
+    [
+      "environment"
+    ]
+  ],
   "795a90347cecb382": "Expirado. Vincule novamente com um novo código de pareamento.",
   "5b60debdda719afc": "Sem resposta no momento.",
   "03620c7b7897054d": [
@@ -10993,8 +11030,20 @@
       "count",
       "plural",
       {
-        "one": ["Expira em ", ["count"], " dia"],
-        "other": ["Expira em ", ["count"], " dias"]
+        "one": [
+          "Expira em ",
+          [
+            "count"
+          ],
+          " dia"
+        ],
+        "other": [
+          "Expira em ",
+          [
+            "count"
+          ],
+          " dias"
+        ]
       }
     ]
   ],
@@ -11547,9 +11596,28 @@
   "406bfbc6b51dda02": "Nenhuma verificação informada.",
   "aae32516bbde10a3": "Abrir discussão resolvida na visão geral",
   "27322e827210ee7b": "Abrir discussão não resolvida na visão geral",
-  "9a6397f82ad26163": ["Abrir discussão resolvida em ", ["path"]],
-  "2ea75752b27ee653": ["Abrir discussão não resolvida em ", ["path"]],
-  "61f42539358d6835": ["Ver commit ", ["sha"], ", ", ["headline"]],
+  "9a6397f82ad26163": [
+    "Abrir discussão resolvida em ",
+    [
+      "path"
+    ]
+  ],
+  "2ea75752b27ee653": [
+    "Abrir discussão não resolvida em ",
+    [
+      "path"
+    ]
+  ],
+  "61f42539358d6835": [
+    "Ver commit ",
+    [
+      "sha"
+    ],
+    ", ",
+    [
+      "headline"
+    ]
+  ],
   "928d3424675dfce4": [
     {
       "t": "Text",
@@ -11767,16 +11835,33 @@
   "e53efea34895f488": "Atualização pronta",
   "e0f68c2e11d6a0a1": "Reiniciando…",
   "18040c4f55f3b533": "Versão",
-  "89607fc089432360": ["Limpar o cache de ", ["environment"], "?"],
+  "89607fc089432360": [
+    "Limpar o cache de ",
+    [
+      "environment"
+    ],
+    "?"
+  ],
   "439396cf73bd66d6": "Isso remove as threads offline, os metadados do servidor e os branches em cache deste ambiente. A conexão salva e as credenciais permanecem intactas.",
   "8c213eeb0e2cd68e": "Limpar cache",
   "2c12a2c23d8a9c52": "Limpar todos os caches do cliente?",
   "e1a3b3c72fc2b1b5": "Isso remove os dados offline de todos os ambientes. Conexões, credenciais, dados da conta e preferências do app permanecem intactos.",
   "8edd95f4b3296668": "Limpar todos os caches",
   "e71312b4146fa272": "Caches dos ambientes",
-  "07c08d8848b6b769": ["Limpar ", ["size"]],
+  "07c08d8848b6b769": [
+    "Limpar ",
+    [
+      "size"
+    ]
+  ],
   "3a006fac1ccf309d": "Limpar caches",
-  "990fbcf67ee6866e": ["Limpar ", ["size"], " de dados em cache"],
+  "990fbcf67ee6866e": [
+    "Limpar ",
+    [
+      "size"
+    ],
+    " de dados em cache"
+  ],
   "4a9e45a2d7e44691": "Armazenamento indisponível",
   "ee234513269da311": "Reinicie o app e tente novamente.",
   "5b5ace0d962333ba": "Inspecionando dados em cache…",
@@ -11950,6 +12035,8 @@
   "3df28e6504fad0c4": "Use o filtro acima para selecionar um ambiente conectado.",
   "5debd2174f396089": "Os checkouts de projeto selecionados usam valores diferentes",
   "2e07ac73a545eb58": "Os ambientes selecionados usam valores diferentes",
+  "e3ae45753028889c": "Workspaces do Jujutsu",
+  "aa121d387bea3911": "Cria worktrees com jj para que também apareçam no jj. Requer jj 0.46+.",
   "3c65f5fcf5915911": "Misto",
   "373a91e6afc23b7b": [
     "Algumas configurações são gerenciadas por ",
@@ -12277,8 +12364,18 @@
   "0014ce0aaf1bd68a": "Somente leitura",
   "048b8a737af895ac": "Ainda não há nada nesta thread.",
   "d148218513d9950a": "Entre em uma rede em que ele esteja, como a rede Tailscale dele, e tente novamente. Você pode continuar lendo aqui.",
-  "182f9f0359f6e72d": [["denial"], " Mude o modo desta thread para continuar."],
-  "15fbf832826c8bb5": ["Mudar para ", ["mode"]],
+  "182f9f0359f6e72d": [
+    [
+      "denial"
+    ],
+    " Mude o modo desta thread para continuar."
+  ],
+  "15fbf832826c8bb5": [
+    "Mudar para ",
+    [
+      "mode"
+    ]
+  ],
   "191fbce0f977ee6b": "App",
   "bdbb9f9945e2b8cf": "Sair da tela cheia",
   "d3a4862f72c90c1e": "Este app não pode ser exibido.",
@@ -12688,12 +12785,23 @@
   "fb66d39aaa1fec32": ["Abrir chat paralelo ", ["title"], ", precisa de aprovação"],
   "3ed6c4abd72e6b31": ["Abrir chat paralelo ", ["title"], ", precisa de resposta"],
   "0393de22f4c75ab3": "Chats paralelos",
-  "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
+  "7f2677966de2725a": [
+    "Workflow ",
+    [
+      "label"
+    ],
+    ", ",
+    [
+      "status"
+    ]
+  ],
   "f59949f88261d67a": "Recolhe o workflow",
   "b176915355b94aa1": "Abre a fase atual",
   "c61cc5c2f6e0f609": [
     "Fase ",
-    ["title"],
+    [
+      "title"
+    ],
     ", ",
     [
       "tone",
@@ -12707,12 +12815,16 @@
       }
     ],
     ", ",
-    ["count"],
+    [
+      "count"
+    ],
     " concluídas"
   ],
   "214c1d6ba0c990d9": [
     "Fase ",
-    ["title"],
+    [
+      "title"
+    ],
     ", ",
     [
       "tone",
@@ -12863,6 +12975,7 @@
   "612d4933262f05d8": "Abre a thread. Deslize para a esquerda para concluir.",
   "b24786c2d168ef2b": "Abre a thread. Deslize para a esquerda para concluir e adiar.",
   "898d04352debc06e": "Abre a thread",
+  "127061a3af8ae5c0": "Em execução",
   "a94f4f487f873c7c": "Rascunho",
   "79e1c2414afe8ab5": "Envia ao reconectar",
   "b0ee53f27b5d15c8": ["Nova thread em ", ["branch"]],
@@ -13526,5 +13639,6 @@
         "other": ["Tentou verificar os servidores MCP ", ["count"], " vezes"]
       }
     ]
-  ]
+  ],
+  "688d79bef85d5c43": "Fechar aba no Firefox"
 }

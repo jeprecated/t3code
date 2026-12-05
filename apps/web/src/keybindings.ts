@@ -21,6 +21,7 @@ import {
   type ShortcutKeyboardLayoutMap,
   shortcutKeyFromEvent as sharedShortcutKeyFromEvent,
 } from "@t3tools/shared/keybindings";
+import { isCockpitOpen } from "./cockpitStore";
 import { isElectron } from "./env";
 import { isEditableFocused } from "./lib/editableFocus";
 import { projectScriptIdFromCommand } from "./projectScripts";
@@ -85,6 +86,8 @@ function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatc
     isDesktop: isElectron,
     editableFocus: false,
     isMac: isMacPlatform(resolvePlatform(options)),
+    // Every resolver sees it, so no caller has to remember the cockpit.
+    cockpitOpen: isCockpitOpen(),
     ...options?.context,
   };
 }

@@ -82,6 +82,7 @@ export function DraftHeroHeadline({
   const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const projectShortcut = shortcutLabelForCommand(keybindings, "composer.project");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
   const pickerFilter = useComboboxFilter();
@@ -243,8 +244,16 @@ export function DraftHeroHeadline({
             singleLine
           />
         </TooltipTrigger>
-        {resolvedProjectTitle && !isScratchDraft ? (
-          <TooltipPopup side="top">{resolvedProjectTitle}</TooltipPopup>
+        {(resolvedProjectTitle && !isScratchDraft) || projectShortcut ? (
+          <TooltipPopup side="top">
+            {projectShortcut
+              ? gt`${{
+                  project: isScratchDraft
+                    ? gt`Choose a project`
+                    : (resolvedProjectTitle ?? gt`Choose a project`),
+                }} · ${{ shortcut: projectShortcut }}`
+              : resolvedProjectTitle}
+          </TooltipPopup>
         ) : null}
       </Tooltip>
       <ComboboxPopup

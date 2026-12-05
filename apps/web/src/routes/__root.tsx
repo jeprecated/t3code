@@ -23,6 +23,11 @@ import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDia
 import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
+import { SnoozePromptHost } from "../components/SnoozePrompt";
+import { CockpitHost } from "../components/cockpit/Cockpit";
+import { NewThreadPresetNameDialogHost } from "../components/NewThreadPresetNameDialog";
+import { SidebarViewDialogHost } from "../components/SidebarViewDialog";
+import { ThreadCategoryDialogHost } from "../components/ThreadCategoryDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
 import { DevReplayHost } from "../components/DevReplayHost";
@@ -209,6 +214,11 @@ function RootRouteBranch() {
       <ConfirmDialogHost />
       <WorktreeLayoutApprovalDialogHost />
       <CustomSnoozeDialogHost />
+      <SnoozePromptHost />
+      <CockpitHost />
+      <NewThreadPresetNameDialogHost />
+      <SidebarViewDialogHost />
+      <ThreadCategoryDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />

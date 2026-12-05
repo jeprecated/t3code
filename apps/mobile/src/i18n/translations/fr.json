@@ -10247,6 +10247,10 @@
   "62a91d7d9601d676": "Composants d’interface",
   "2fbd421139ce3c29": "Revenir en arrière",
   "515074fe681f38bb": "Retour à l’accueil",
+  "56758a8b432c031e": "{count, plural, one {Catégories de fils listées {count} fois} other {Catégories de fils listées {count} fois}}",
+  "d54b6c7ca5655aa0": "{count, plural, one {Tentative de lister les catégories de fils {count} fois} other {Tentative de lister les catégories de fils {count} fois}}",
+  "a2d3677886f7d0b4": "{count, plural, one {Fils catégorisés {count} fois} other {Fils catégorisés {count} fois}}",
+  "6accc19f0c9a6fdf": "{count, plural, one {Tentative de catégoriser les fils {count} fois} other {Tentative de catégoriser les fils {count} fois}}",
   "ca91bde751481f6e": "Route introuvable",
   "fa7ad42d8043440e": "Retour à l’accueil",
   "398d542a78877bd4": "Commenter la citation",
@@ -10320,8 +10324,18 @@
       "count",
       "plural",
       {
-        "one": [["titles"], " est sur une autre machine."],
-        "other": [["titles"], " sont sur une autre machine."]
+        "one": [
+          [
+            "titles"
+          ],
+          " est sur une autre machine."
+        ],
+        "other": [
+          [
+            "titles"
+          ],
+          " sont sur une autre machine."
+        ]
       }
     ]
   ],
@@ -10889,10 +10903,28 @@
   "0a58171324dc365f": "Impossible d’ouvrir l’aperçu",
   "7a3a623d99a79a3f": "Le fichier n’a pas pu être chargé. Réessayez.",
   "4f032015bc741cc7": "Reconnectez-vous à cet environnement et réessayez. Le fichier a peut-être été déplacé ou supprimé.",
-  "13cfc0f405e9b0cf": ["Le fichier est introuvable dans ", ["path"], "."],
+  "13cfc0f405e9b0cf": [
+    "Le fichier est introuvable dans ",
+    [
+      "path"
+    ],
+    "."
+  ],
   "57a3351e8b33d2a4": "Joignez à nouveau le fichier et réessayez.",
-  "adb036f0d403a9a7": ["Désactiver ", ["label"], " pour les environnements sélectionnés"],
-  "263ba5964fbd81ec": ["Activer ", ["label"], " pour les environnements sélectionnés"],
+  "adb036f0d403a9a7": [
+    "Désactiver ",
+    [
+      "label"
+    ],
+    " pour les environnements sélectionnés"
+  ],
+  "263ba5964fbd81ec": [
+    "Activer ",
+    [
+      "label"
+    ],
+    " pour les environnements sélectionnés"
+  ],
   "53207498f814efe0": "Mixte · Désactiver",
   "fd569def3acc6750": "Mixte · Activer",
   "8068c7a69e78a089": "Ignorer le message",
@@ -11052,7 +11084,12 @@
   "b550d04490078bda": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
   "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
   "03860d65c4052ab5": "Vérification des machines déjà associées…",
-  "78258a630e2c20fe": ["Associé depuis ", ["environment"]],
+  "78258a630e2c20fe": [
+    "Associé depuis ",
+    [
+      "environment"
+    ]
+  ],
   "795a90347cecb382": "Expirée. Associez-la à nouveau avec un nouveau code d’appairage.",
   "5b60debdda719afc": "Ne répond pas pour le moment.",
   "03620c7b7897054d": [
@@ -11060,8 +11097,20 @@
       "count",
       "plural",
       {
-        "one": ["Expire dans ", ["count"], " jour"],
-        "other": ["Expire dans ", ["count"], " jours"]
+        "one": [
+          "Expire dans ",
+          [
+            "count"
+          ],
+          " jour"
+        ],
+        "other": [
+          "Expire dans ",
+          [
+            "count"
+          ],
+          " jours"
+        ]
       }
     ]
   ],
@@ -11614,9 +11663,28 @@
   "406bfbc6b51dda02": "Aucun check signalé.",
   "aae32516bbde10a3": "Ouvrir la discussion résolue dans la vue d’ensemble",
   "27322e827210ee7b": "Ouvrir la discussion non résolue dans la vue d’ensemble",
-  "9a6397f82ad26163": ["Ouvrir la discussion résolue dans ", ["path"]],
-  "2ea75752b27ee653": ["Ouvrir la discussion non résolue dans ", ["path"]],
-  "61f42539358d6835": ["Voir le commit ", ["sha"], ", ", ["headline"]],
+  "9a6397f82ad26163": [
+    "Ouvrir la discussion résolue dans ",
+    [
+      "path"
+    ]
+  ],
+  "2ea75752b27ee653": [
+    "Ouvrir la discussion non résolue dans ",
+    [
+      "path"
+    ]
+  ],
+  "61f42539358d6835": [
+    "Voir le commit ",
+    [
+      "sha"
+    ],
+    ", ",
+    [
+      "headline"
+    ]
+  ],
   "928d3424675dfce4": [
     {
       "t": "Text",
@@ -11834,16 +11902,33 @@
   "e53efea34895f488": "Mise à jour prête",
   "e0f68c2e11d6a0a1": "Redémarrage…",
   "18040c4f55f3b533": "Version",
-  "89607fc089432360": ["Vider le cache de ", ["environment"], " ?"],
+  "89607fc089432360": [
+    "Vider le cache de ",
+    [
+      "environment"
+    ],
+    " ?"
+  ],
   "439396cf73bd66d6": "Cela supprime les fils hors ligne, les métadonnées du serveur et les branches en cache de cet environnement. La connexion enregistrée et les identifiants restent intacts.",
   "8c213eeb0e2cd68e": "Vider le cache",
   "2c12a2c23d8a9c52": "Vider tous les caches du client ?",
   "e1a3b3c72fc2b1b5": "Cela supprime les données hors ligne de chaque environnement. Les connexions, identifiants, données du compte et préférences de l’app restent intacts.",
   "8edd95f4b3296668": "Vider tous les caches",
   "e71312b4146fa272": "Caches des environnements",
-  "07c08d8848b6b769": ["Libérer ", ["size"]],
+  "07c08d8848b6b769": [
+    "Libérer ",
+    [
+      "size"
+    ]
+  ],
   "3a006fac1ccf309d": "Vider les caches",
-  "990fbcf67ee6866e": ["Libérer ", ["size"], " de données en cache"],
+  "990fbcf67ee6866e": [
+    "Libérer ",
+    [
+      "size"
+    ],
+    " de données en cache"
+  ],
   "4a9e45a2d7e44691": "Stockage indisponible",
   "ee234513269da311": "Redémarrez l’app et réessayez.",
   "5b5ace0d962333ba": "Inspection des données en cache…",
@@ -12021,6 +12106,8 @@
   "3df28e6504fad0c4": "Utilisez le filtre ci-dessus pour sélectionner un environnement connecté.",
   "5debd2174f396089": "Les checkouts de projet sélectionnés utilisent des valeurs différentes",
   "2e07ac73a545eb58": "Les environnements sélectionnés utilisent des valeurs différentes",
+  "e3ae45753028889c": "Workspaces Jujutsu",
+  "aa121d387bea3911": "Crée les worktrees avec jj pour qu’ils apparaissent aussi dans jj. Nécessite jj 0.46+.",
   "3c65f5fcf5915911": "Mixte",
   "373a91e6afc23b7b": [
     "Certains paramètres sont gérés par ",
@@ -12344,8 +12431,18 @@
   "0014ce0aaf1bd68a": "Lecture seule",
   "048b8a737af895ac": "Rien dans ce fil pour l’instant.",
   "d148218513d9950a": "Rejoignez un réseau sur lequel il se trouve, comme son réseau Tailscale, puis réessayez. Vous pouvez continuer à lire ici.",
-  "182f9f0359f6e72d": [["denial"], " Changez le mode de ce fil pour continuer."],
-  "15fbf832826c8bb5": ["Passer en ", ["mode"]],
+  "182f9f0359f6e72d": [
+    [
+      "denial"
+    ],
+    " Changez le mode de ce fil pour continuer."
+  ],
+  "15fbf832826c8bb5": [
+    "Passer en ",
+    [
+      "mode"
+    ]
+  ],
   "191fbce0f977ee6b": "App",
   "bdbb9f9945e2b8cf": "Quitter le plein écran",
   "d3a4862f72c90c1e": "Cette app ne peut pas être affichée.",
@@ -12744,12 +12841,23 @@
   "fb66d39aaa1fec32": ["Ouvrir la discussion annexe ", ["title"], ", approbation requise"],
   "3ed6c4abd72e6b31": ["Ouvrir la discussion annexe ", ["title"], ", réponse requise"],
   "0393de22f4c75ab3": "Discussions annexes",
-  "7f2677966de2725a": ["Workflow ", ["label"], ", ", ["status"]],
+  "7f2677966de2725a": [
+    "Workflow ",
+    [
+      "label"
+    ],
+    ", ",
+    [
+      "status"
+    ]
+  ],
   "f59949f88261d67a": "Réduit le workflow",
   "b176915355b94aa1": "Ouvre la phase actuelle",
   "c61cc5c2f6e0f609": [
     "Phase ",
-    ["title"],
+    [
+      "title"
+    ],
     ", ",
     [
       "tone",
@@ -12763,12 +12871,16 @@
       }
     ],
     ", ",
-    ["count"],
+    [
+      "count"
+    ],
     " terminées"
   ],
   "214c1d6ba0c990d9": [
     "Phase ",
-    ["title"],
+    [
+      "title"
+    ],
     ", ",
     [
       "tone",
@@ -12924,6 +13036,7 @@
   "612d4933262f05d8": "Ouvre le fil. Balayez vers la gauche pour le clore.",
   "b24786c2d168ef2b": "Ouvre le fil. Balayez vers la gauche pour les actions de clôture et de report.",
   "898d04352debc06e": "Ouvre le fil",
+  "127061a3af8ae5c0": "En cours",
   "a94f4f487f873c7c": "Brouillon",
   "79e1c2414afe8ab5": "Envoi à la reconnexion",
   "b0ee53f27b5d15c8": ["Nouveau fil sur ", ["branch"]],
@@ -13583,5 +13696,6 @@
         "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
       }
     ]
-  ]
+  ],
+  "688d79bef85d5c43": "Fermer l’onglet dans Firefox"
 }
