@@ -10,6 +10,11 @@ import { resolveThreadListStatus } from "./threadStatus.ts";
 
 const environmentId = EnvironmentId.make("environment-1");
 
+const waiting = {
+  items: [{ id: "lattice-switch", kind: "manual_step" as const, summary: "Run nix switch." }],
+  setAt: "2026-06-01T00:00:01.000Z",
+};
+
 function thread(id: string, working: boolean) {
   return {
     id: ThreadId.make(id),
@@ -97,7 +102,15 @@ describe("createInboxReturnTracker", () => {
     expect(tracker.returnedAt(thread("a", false))).toBe(14_500);
   });
 
-  it.each([{ hasPendingApprovals: true }, { pinnedAt: "2026-06-01T00:00:01Z" }])(
+  it("moves a thread with waits out of Working once its run is no longer active", () => {
+    const running = thread("a", true);
+    const parked = { ...running, runtime: { ...running.runtime!, status: "idle" as const } };
+    expect(isThreadWorking(parked)).toBe(true);
+    expect(isThreadWorking({ ...parked, waiting })).toBe(false);
+    expect(isThreadWorking({ ...running, waiting })).toBe(true);
+  });
+
+  it.each([{ hasPendingApprovals: true }, { waiting }, { pinnedAt: "2026-06-01T00:00:01Z" }])(
     "ends a grace immediately for attention or manual placement: %j",
     (change) => {
       const tracker = createInboxReturnTracker();

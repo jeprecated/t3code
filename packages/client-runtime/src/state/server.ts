@@ -2564,6 +2564,10 @@ export function createServerEnvironmentAtoms<R, E>(
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
+    resolveThreadWait: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-wait:resolve",
+      tag: WS_METHODS.threadWaitsResolve,
+    }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
       tag: WS_METHODS.workflowsAnswer,
