@@ -1,7 +1,6 @@
 import {
   CommandId,
   MessageId,
-  taskWaitKey,
   ThreadWaitNotFoundError,
   ThreadWaitResolveError,
   type ThreadWaitResolveInput,
@@ -12,7 +11,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import * as TaskSnoozeService from "../taskSnoozes/TaskSnoozeService.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
@@ -37,7 +35,7 @@ function wakeText(
   const replies = answers.map(
     (answer) => `> ${answer.summary.replaceAll("\n", " ")}\n\n${answer.note?.trim() || "Done."}`,
   );
-  if (resolvedBy === "agent") replies.push("(via the overview agent)");
+  if (resolvedBy === "agent") replies.push("(via another agent)");
   return replies.join("\n\n");
 }
 
@@ -45,7 +43,6 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const random = yield* SecureRandom.SecureRandom;
-  const snoozes = yield* TaskSnoozeService.TaskSnoozeService;
 
   const resolve: ThreadWaitService["Service"]["resolve"] = Effect.fn("ThreadWaitService.resolve")(
     function* (input) {
@@ -82,10 +79,6 @@ const make = Effect.gen(function* () {
             waitId: answer.waitId,
           })
           .pipe(Effect.mapError(failed("resolve")));
-        // The wait is gone either way, so a stale snooze only costs a dead row.
-        yield* snoozes
-          .clear({ key: taskWaitKey(input.threadId, answer.waitId) })
-          .pipe(Effect.ignore({ log: true }));
       }
       if (input.wake !== false) {
         yield* threads

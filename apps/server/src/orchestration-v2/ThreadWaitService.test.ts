@@ -14,7 +14,6 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as TaskSnoozeService from "../taskSnoozes/TaskSnoozeService.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -78,7 +77,7 @@ const layerTest = (sent: Ref.Ref<ReadonlyArray<SendInput>>) =>
         }),
       ),
     ),
-    Layer.provideMerge(TaskSnoozeService.layer.pipe(Layer.provideMerge(layerOrchestrator))),
+    Layer.provideMerge(layerOrchestrator),
     Layer.provide(NodeCrypto.layer),
   );
 
@@ -88,7 +87,6 @@ it.effect("resolves waits, wakes the thread once as T3, and leaves its other wai
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const waits = yield* ThreadWaitService.ThreadWaitService;
-      const snoozes = yield* TaskSnoozeService.TaskSnoozeService;
       const threadId = ThreadId.make("thread:wait-service");
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -114,10 +112,6 @@ it.effect("resolves waits, wakes the thread once as T3, and leaves its other wai
         threadId,
         items: [step, decision, review],
       });
-      yield* snoozes.set({
-        key: `wait:${threadId}:switch`,
-        snoozedUntil: "2099-01-01T00:00:00.000Z",
-      });
       yield* TestClock.adjust("1 second");
 
       const result = yield* waits.resolve({
@@ -126,13 +120,12 @@ it.effect("resolves waits, wakes the thread once as T3, and leaves its other wai
         resolvedBy: "agent",
       });
       assert.deepEqual(result.waiting?.items, [review]);
-      assert.deepEqual((yield* snoozes.list()).snoozes, []);
       const [wake] = yield* Ref.get(sent);
       assert.notEqual(wake?.createdBy, "user");
       assert.equal(wake?.mode, "auto");
       assert.equal(
         wake?.text,
-        "> Run nix switch.\n\nDone on Lattice\n\n> Pick A or B.\n\nDone.\n\n(via the overview agent)",
+        "> Run nix switch.\n\nDone on Lattice\n\n> Pick A or B.\n\nDone.\n\n(via another agent)",
       );
       // The wake is in the thread now, and the review still stands.
       assert.deepEqual((yield* orchestrator.getThreadShell(threadId))?.waiting?.items, [review]);

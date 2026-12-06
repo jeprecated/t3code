@@ -17,7 +17,7 @@ vi.mock("./components/ui/toast", () => ({
 vi.mock("./rpc/atomRegistry", () => ({ appAtomRegistry: {} }));
 vi.mock("./state/server", () => ({ serverEnvironment: { resolveThreadWait: {} } }));
 
-import { scheduleWaitResolve, undoWaitResolve, usePendingWaitResolves } from "./threadWaitResolves";
+import { scheduleWaitResolve, usePendingWaitResolves } from "./threadWaitResolves";
 
 const environmentId = EnvironmentId.make("env-1");
 const answer = (threadId: string, waitId: string, note?: string) =>
@@ -61,17 +61,5 @@ describe("scheduleWaitResolve", () => {
         ],
       },
     });
-  });
-
-  it("takes back one answer and still sends the thread's others", () => {
-    setup();
-    const cover = answer("thread-1", "cover");
-    answer("thread-1", "gate");
-    expect(undoWaitResolve(cover)).toBe(true);
-    vi.advanceTimersByTime(5_000);
-    expect(sent.calls).toEqual([
-      { environmentId, input: { threadId: "thread-1", answers: [{ waitId: "gate" }] } },
-    ]);
-    expect(undoWaitResolve(cover)).toBe(false);
   });
 });

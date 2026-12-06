@@ -87,7 +87,6 @@ import {
   TagIcon,
   TextSearchIcon,
   UserPlusIcon,
-  InboxIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -210,7 +209,6 @@ import {
   useUpdateThreadCategories,
 } from "../threadCategories";
 import { useUiStateStore } from "../uiStateStore";
-import { setCockpitOpen } from "../cockpitStore";
 import { editCurrentSidebarView, openSidebarViewEditor } from "./SidebarViewDialog";
 import { openNewThreadCategoryDialog } from "./ThreadCategoryDialog";
 import { CategorySwatch } from "./CategorySwatch";
@@ -2073,18 +2071,6 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
-
-  actionItems.push({
-    kind: "action",
-    value: "action:cockpit",
-    searchTerms: ["cockpit", "waiting", "tasks", "todo", "todos", "overview", "inbox", "queue"],
-    title: gt("Open cockpit"),
-    icon: <InboxIcon className={ITEM_ICON_CLASS} />,
-    shortcutCommand: "cockpit.toggle",
-    run: async () => {
-      setCockpitOpen(true);
-    },
-  });
 
   actionItems.push({
     kind: "action",

@@ -1,11 +1,10 @@
-// oxlint-disable t3code/no-untranslated-copy -- fork-only cockpit copy, English until it is translated
-import { cockpitItemKey } from "@t3tools/client-runtime/state/cockpit-queue";
+// oxlint-disable t3code/no-untranslated-copy -- fork-only waits copy, English until it is translated
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { taskWaitKey, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 import { create } from "zustand";
 
@@ -32,7 +31,7 @@ interface HeldBatch {
   readonly toastId: string;
 }
 
-/** Answers held for Undo, and those sent until the wait leaves the thread, by cockpit item key. */
+/** Answers held for Undo, and those sent until the wait leaves the thread, by `waitResolveKey`. */
 export const usePendingWaitResolves = create<{
   readonly pending: ReadonlyMap<string, PendingWaitResolve>;
   /** By `batchKey`. */
@@ -66,7 +65,7 @@ function heldFor(environmentId: EnvironmentId, threadId: ThreadId) {
   );
 }
 
-/** Whether the queue and the thread hide this wait because its answer is on the way. */
+/** Whether the thread hides this wait because its answer is on the way. */
 export function isWaitResolvePending(
   pending: ReadonlyMap<string, PendingWaitResolve>,
   key: string,
@@ -125,18 +124,7 @@ function cancelBatch(environmentId: EnvironmentId, threadId: ThreadId) {
 }
 
 export const waitResolveKey = (environmentId: EnvironmentId, threadId: ThreadId, waitId: string) =>
-  cockpitItemKey(environmentId, taskWaitKey(threadId, waitId));
-
-/** Takes back one held answer; the thread's other held answers still go. False once sent. */
-export function undoWaitResolve(key: string): boolean {
-  const entry = usePendingWaitResolves.getState().pending.get(key);
-  if (entry === undefined || !entry.held) return false;
-  setPending([[key, null]]);
-  if (heldFor(entry.environmentId, entry.threadId).length === 0) {
-    cancelBatch(entry.environmentId, entry.threadId);
-  }
-  return true;
-}
+  `${batchKey(environmentId, threadId)}\u0000${waitId}`;
 
 function undoThread(environmentId: EnvironmentId, threadId: ThreadId) {
   setPending(heldFor(environmentId, threadId).map(([key]) => [key, null] as const));
@@ -145,8 +133,8 @@ function undoThread(environmentId: EnvironmentId, threadId: ThreadId) {
 
 /**
  * Hides the wait at once and wakes the thread after an Undo window, which restarts with each
- * answer to the same thread so they reach its agent together. It survives navigation and the
- * cockpit moving on; closing the page sends what is still held. Returns the wait's key.
+ * answer to the same thread so they reach its agent together. It survives navigation; closing
+ * the page sends what is still held.
  */
 export function scheduleWaitResolve(input: {
   readonly environmentId: EnvironmentId;
@@ -182,7 +170,6 @@ export function scheduleWaitResolve(input: {
     actionProps: { children: "Undo", onClick: () => undoThread(environmentId, threadId) },
   });
   setBatch(batchKey(environmentId, threadId), { timer, toastId });
-  return key;
 }
 
 if (typeof window !== "undefined") {

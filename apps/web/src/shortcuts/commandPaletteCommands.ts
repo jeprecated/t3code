@@ -1,7 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg } from "gt-react";
 
-import { isCockpitOpen, setCockpitOpen } from "../cockpitStore";
 import {
   dispatchCommandPalette,
   isCommandPaletteMounted,
@@ -108,11 +107,6 @@ export function installCommandPaletteCommands(
     {
       "sidebar.nextCategory": stepCategory(1),
       "sidebar.previousCategory": stepCategory(-1),
-      "cockpit.toggle": (event) => {
-        consume(event);
-        if (event.repeat) return;
-        setCockpitOpen(!isCockpitOpen());
-      },
     },
     {
       ...options,

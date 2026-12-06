@@ -1,24 +1,28 @@
-// oxlint-disable t3code/no-untranslated-copy -- fork-only cockpit copy, English until it is translated
+// oxlint-disable t3code/no-untranslated-copy -- fork-only waits copy, English until it is translated
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import {
-  taskWaitKey,
-  type OrchestrationV2ThreadWait,
-  type ScopedThreadRef,
+import type {
+  OrchestrationV2ThreadWait,
+  OrchestrationV2ThreadWaitKind,
+  ScopedThreadRef,
 } from "@t3tools/contracts";
-import { TASK_SNOOZE_PRESETS } from "@t3tools/contracts/settings";
-import { AsyncResult } from "effect/reactivity";
-import { ChevronDownIcon, HandIcon, MapPinIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  CirclePauseIcon,
+  HandIcon,
+  MapPinIcon,
+  ScanEyeIcon,
+  SignpostIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
 
-import { COCKPIT_KINDS } from "../../cockpitKinds";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
-import { clearTaskSnooze, snoozeTask } from "../../taskOutcomes";
 import {
   isWaitResolvePending,
   scheduleWaitResolve,
@@ -27,11 +31,25 @@ import {
 } from "../../threadWaitResolves";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
-import { requestSnoozeTime } from "../SnoozePrompt";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ComposerBanner } from "./ComposerBanner";
+
+/** Icons and colours match the sidebar's thread statuses where a kind has one. */
+const WAIT_KINDS: Record<
+  OrchestrationV2ThreadWaitKind,
+  { readonly label: string; readonly icon: LucideIcon; readonly className: string }
+> = {
+  decision: {
+    label: "Decision",
+    icon: SignpostIcon,
+    className: "text-indigo-600 dark:text-indigo-300",
+  },
+  manual_step: { label: "Manual step", icon: HandIcon, className: "text-warning-foreground" },
+  blocked: { label: "Blocked", icon: CirclePauseIcon, className: "text-muted-foreground" },
+  review: { label: "Review", icon: ScanEyeIcon, className: "text-success-foreground" },
+};
 
 /** What the thread's agent declared it waits on from the user, above the composer. */
 export function ThreadWaitsStrip(props: {
@@ -40,11 +58,6 @@ export function ThreadWaitsStrip(props: {
 }) {
   const shell = useQuietThreadShell(props.threadRef);
   const pending = usePendingWaitResolves((state) => state.pending);
-  const snoozes = useAtomValue(
-    serverEnvironment.taskSnoozesLive({ environmentId: props.threadRef.environmentId, input: {} }),
-  );
-  // The subscription does not re-send when a snooze ends.
-  const nowMs = Date.parse(`${useNowMinute()}:00.000Z`);
   const waiting = shell?.waiting ?? null;
   if (shell === null || waiting === null) return null;
   const waits = waiting.items.filter(
@@ -56,11 +69,6 @@ export function ThreadWaitsStrip(props: {
       ),
   );
   if (waits.length === 0) return null;
-  const snoozedUntil = new Map(
-    (AsyncResult.getOrElse(snoozes, () => null)?.snoozes ?? []).flatMap((snooze) =>
-      Date.parse(snooze.snoozedUntil) > nowMs ? [[snooze.key, snooze.snoozedUntil] as const] : [],
-    ),
-  );
   return (
     <WaitsStrip
       threadRef={props.threadRef}
@@ -68,7 +76,6 @@ export function ThreadWaitsStrip(props: {
       shell={shell}
       setAt={waiting.setAt}
       waits={waits}
-      snoozedUntil={snoozedUntil}
     />
   );
 }
@@ -79,24 +86,12 @@ function WaitsStrip(props: {
   readonly shell: EnvironmentThreadShell;
   readonly setAt: string;
   readonly waits: ReadonlyArray<OrchestrationV2ThreadWait>;
-  /** By task key, snoozes still in effect. */
-  readonly snoozedUntil: ReadonlyMap<string, string>;
 }) {
   const { threadRef, shell, waits } = props;
-  const [showSnoozed, setShowSnoozed] = useState(false);
   const canResolve = useAtomValue(
     serverEnvironment.resolveThreadWait.permissionAtom(threadRef.environmentId),
   );
-  const canSnooze = useAtomValue(
-    serverEnvironment.setTaskSnooze.permissionAtom(threadRef.environmentId),
-  );
   const working = isThreadWorking(shell);
-  const snoozedCount = waits.filter((wait) =>
-    props.snoozedUntil.has(taskWaitKey(threadRef.threadId, wait.id)),
-  ).length;
-  const shown = showSnoozed
-    ? waits
-    : waits.filter((wait) => !props.snoozedUntil.has(taskWaitKey(threadRef.threadId, wait.id)));
 
   const resolve = (wait: OrchestrationV2ThreadWait, note: string | undefined) =>
     scheduleWaitResolve({
@@ -107,23 +102,11 @@ function WaitsStrip(props: {
       setAt: props.setAt,
       note,
     });
-  const snooze = async (wait: OrchestrationV2ThreadWait) => {
-    const choice = await requestSnoozeTime(threadRef.environmentId, {
-      presets: TASK_SNOOZE_PRESETS,
-    });
-    if (!choice) return;
-    await snoozeTask({
-      environmentId: threadRef.environmentId,
-      key: taskWaitKey(threadRef.threadId, wait.id),
-      snoozedUntil: choice.snoozedUntil,
-    });
-  };
 
-  if (shown.length === 0 && snoozedCount === 0) return null;
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root
-        variant={working || shown.length === 0 ? "default" : "warning"}
+        variant={working ? "default" : "warning"}
         density="comfortable"
         data-chat-composer-collapsed-controls="true"
       >
@@ -132,44 +115,21 @@ function WaitsStrip(props: {
             <HandIcon />
           </ComposerBanner.Icon>
           <ComposerBanner.Content>
-            <span className="font-medium">Waiting on you · {waits.length - snoozedCount}</span>
+            <span className="font-medium">Waiting on you · {waits.length}</span>
             {working ? (
               <span className="truncate text-muted-foreground">The agent is still working</span>
             ) : null}
           </ComposerBanner.Content>
-          {snoozedCount > 0 ? (
-            <ComposerBanner.Actions>
-              <Button
-                size="xs"
-                variant="ghost-muted"
-                aria-expanded={showSnoozed}
-                onClick={() => setShowSnoozed((value) => !value)}
-              >
-                {snoozedCount} snoozed
-              </Button>
-            </ComposerBanner.Actions>
-          ) : null}
         </ComposerBanner.Row>
         <ComposerBanner.Children className="grid-cols-[minmax(0,1fr)]">
-          {shown.map((wait) => (
+          {waits.map((wait) => (
             <ThreadWaitCard
               key={wait.id}
               wait={wait}
               cwd={props.cwd}
               threadRef={threadRef}
               canResolve={canResolve}
-              canSnooze={canSnooze}
-              snoozedUntil={
-                props.snoozedUntil.get(taskWaitKey(threadRef.threadId, wait.id)) ?? null
-              }
               onResolve={(note) => resolve(wait, note)}
-              onSnooze={() => void snooze(wait)}
-              onUnsnooze={() =>
-                void clearTaskSnooze(
-                  threadRef.environmentId,
-                  taskWaitKey(threadRef.threadId, wait.id),
-                )
-              }
             />
           ))}
         </ComposerBanner.Children>
@@ -183,11 +143,7 @@ function ThreadWaitCard(props: {
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly canResolve: boolean;
-  readonly canSnooze: boolean;
-  readonly snoozedUntil: string | null;
   readonly onResolve: (note: string | undefined) => void;
-  readonly onSnooze: () => void;
-  readonly onUnsnooze: () => void;
 }) {
   const { wait } = props;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -195,7 +151,7 @@ function ThreadWaitCard(props: {
   const [detailOpen, setDetailOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState("");
-  const { icon: Icon, label, className } = COCKPIT_KINDS[wait.kind];
+  const { icon: Icon, label, className } = WAIT_KINDS[wait.kind];
   const done = () => props.onResolve(note);
 
   return (
@@ -208,10 +164,7 @@ function ThreadWaitCard(props: {
           {wait.detail ? (
             <button
               type="button"
-              className={cn(
-                "line-clamp-2 min-w-0 cursor-pointer text-start hover:text-foreground/80 focus-visible:underline focus-visible:outline-none",
-                props.snoozedUntil && "text-muted-foreground",
-              )}
+              className="line-clamp-2 min-w-0 cursor-pointer text-start hover:text-foreground/80 focus-visible:underline focus-visible:outline-none"
               aria-expanded={detailOpen}
               onClick={() => setDetailOpen((open) => !open)}
             >
@@ -225,17 +178,8 @@ function ThreadWaitCard(props: {
               />
             </button>
           ) : (
-            <span
-              className={cn("line-clamp-2 min-w-0", props.snoozedUntil && "text-muted-foreground")}
-            >
-              {wait.summary}
-            </span>
+            <span className="line-clamp-2 min-w-0">{wait.summary}</span>
           )}
-          {props.snoozedUntil ? (
-            <Badge variant="outline" size="sm" className="flex-none">
-              {`until ${formatUpcomingTimestamp(props.snoozedUntil, timestampFormat)}`}
-            </Badge>
-          ) : null}
           {wait.notBefore && Date.parse(wait.notBefore) > nowMs ? (
             <Badge variant="outline" size="sm" className="flex-none">
               {`after ${formatUpcomingTimestamp(wait.notBefore, timestampFormat)}`}
@@ -251,14 +195,6 @@ function ThreadWaitCard(props: {
             onClick={() => setNoteOpen((open) => !open)}
           >
             Done…
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={!props.canSnooze}
-            onClick={props.snoozedUntil ? props.onUnsnooze : props.onSnooze}
-          >
-            {props.snoozedUntil ? "Unsnooze" : "Snooze"}
           </Button>
         </ComposerBanner.Actions>
       </ComposerBanner.Row>

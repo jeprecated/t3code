@@ -138,9 +138,6 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
-import * as UserTodoService from "./userTodos/UserTodoService.ts";
-import * as TaskSnoozeService from "./taskSnoozes/TaskSnoozeService.ts";
-import * as OverviewService from "./overview/OverviewService.ts";
 import * as ThreadWaitService from "./orchestration-v2/ThreadWaitService.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
@@ -1522,9 +1519,6 @@ export const layerWsRpc = (
       // The service's messages are built from its own attributes, so they are safe to send.
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
         new WorkflowRequestError({ message: error.message });
-      const userTodos = yield* UserTodoService.UserTodoService;
-      const taskSnoozes = yield* TaskSnoozeService.TaskSnoozeService;
-      const overview = yield* OverviewService.OverviewService;
       const threadWaits = yield* ThreadWaitService.ThreadWaitService;
       const secretRequests = yield* SecretRequests.SecretRequests;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
@@ -2470,18 +2464,10 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
-        [WS_METHODS.userTodosSubscribe]: (_input) => userTodos.subscribeList(),
-        [WS_METHODS.userTodosUpsert]: (input) => userTodos.upsert({ ...input, createdBy: "user" }),
-        [WS_METHODS.userTodosSetCompleted]: (input) => userTodos.setCompleted(input),
-        [WS_METHODS.userTodosDelete]: (input) => userTodos.delete(input),
-        [WS_METHODS.taskSnoozesSubscribe]: (_input) => taskSnoozes.subscribeList(),
-        [WS_METHODS.taskSnoozesSet]: (input) => taskSnoozes.set(input),
-        [WS_METHODS.taskSnoozesClear]: (input) => taskSnoozes.clear(input),
         [WS_METHODS.threadWaitsResolve]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(threadWaits.resolve({ ...input, resolvedBy: "user" })),
           ),
-        [WS_METHODS.overviewStart]: (input) => overview.start(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),
