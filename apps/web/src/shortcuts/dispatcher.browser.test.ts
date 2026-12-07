@@ -87,6 +87,24 @@ describe("command dispatcher", () => {
     expect(lower).toHaveBeenCalledOnce();
   });
 
+  it("runs a fallback handler for a command its scope cannot list ahead of time", () => {
+    const preset = vi.fn();
+    using stack = new DisposableStack();
+    stack.defer(
+      registerCommands(
+        {},
+        {
+          keybindings: () => bindings([["p", "preset.local.new"]]),
+          fallback: (command) => (command === "preset.local.new" ? preset : undefined),
+        },
+      ),
+    );
+
+    press("p");
+
+    expect(preset).toHaveBeenCalledOnce();
+  });
+
   it.each([{ key: "k", isComposing: true, keyCode: 75 }])(
     "leaves a composing keydown to the IME: %o",
     (composition) => {
