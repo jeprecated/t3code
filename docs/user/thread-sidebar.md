@@ -16,6 +16,27 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 - Git branch, worktree, and diff controls are hidden (and scratch threads are unavailable if your T3 data directory itself is inside a Git repo).
 - Choose **Turn into project** from the thread menu to promote the folder into a real project in place, then **Initialize Git** if needed.
 
+### Start from a preset
+
+A preset saves a new thread's model, effort, and workspace, plus where it starts:
+a specific project on its machine, whichever project you are in, or no project.
+Set up a new thread the way you want it, open the command palette, and choose
+**Save draft as new-thread preset…**, then pick the project option. Saving under
+an existing name replaces that preset.
+
+A preset that follows your current project, or starts without one, can be tied to
+one machine, for example when its model's provider only exists there. Started
+from a project on another machine, it opens the same repository on the pinned
+machine, or no project there when that machine lacks the repository. It never
+starts elsewhere: while the pinned machine is disconnected, it shows a warning.
+Choose the machine when saving, or change it later in Settings → Threads.
+
+To pick a preset, bind **Chat: New From Preset** in Settings → Keybindings; it
+opens a list of your presets. They also appear at the top of **New thread in…**
+and under **New thread from preset…** in the command palette. To start one
+directly, bind its `preset.{id}.new` command. Presets are saved on each machine,
+and you can rename, re-pin, or delete them in Settings → Threads.
+
 ### Start in the background and multi-model runs
 
 - **Background start** (web/desktop): Press `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) in a new thread to submit it and immediately open another draft with the same workspace mode and base branch.
@@ -71,7 +92,7 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web, deskt
 
 ### Snooze options
 
-Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely** keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early.
+Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely** keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early. To snooze from the keyboard, bind `thread.snooze`; see [keybindings](./keybindings.md#commands-with-special-behavior).
 
 ## Link a pull request
 
@@ -81,6 +102,62 @@ The server automatically links open PRs matching an unsettled thread's branch. O
 
 - **Command palette** (`Cmd/Ctrl+K`): Searches threads across connected environments by title, branch, PR, project, and message contents (use `"exact phrase"` for exact matches). On mobile, use the thread list search (or `Cmd+K` on iPad with a keyboard).
 - **Copy reference**: Copies the linked PR URL if one exists, otherwise a thread link that pastes into any composer as a thread chip. Use **Copy → Thread** (or **Copy thread** on mobile) to force a thread link, or **Thread ID** for scripts and the `t3` CLI.
+
+### Group threads into categories
+
+On web and desktop, a category names a set of threads you want to see together,
+such as one client's repositories or everything about your mobile apps. Create one
+with **New category…** in the sidebar's filter menu or the command palette, or in
+**Settings → General → Thread categories**, where you drag categories into the order
+the sidebar shows and expand one to edit its rules. They are saved on every
+connected environment, so agents there can see them too; an environment that was
+offline picks up the list on your next edit.
+
+A category's rules match on project, repository, environment, provider, branch, or
+project path. Type in **Projects** to pick projects by name; a name matches that
+project on every machine, wherever its folder is, and stops matching if you rename
+the project. Repository, branch, and path fields take comma-separated patterns where
+`*` matches anything, for example `github.com/acme/*`. A thread joins a category when
+every field of any one rule matches. Repositories match by remote, so one rule
+covers the same repository on every connected environment.
+
+A thread can also join or leave a category on its own, whatever the rules say. Open
+**Categories** from the thread's menu in the sidebar or chat header, or **Thread
+categories…** in the command palette. Unchecking a category the rules give a thread
+removes it for that thread only; checking it again restores the rule. Changing a
+thread's categories never changes its project, checkout, or provider. Agents can
+list categories and tag threads with the `t3_thread_categories` and
+`t3_thread_categorize` tools.
+
+After a thread's first substantive message, T3 Code asks the environment's text
+generation model which categories fit and shows **Suggested categories** above the
+composer. **Apply** adds them, **Edit** lets you pick, and dismissing hides them.
+Suggestions only see category names and descriptions, so give a category whose name
+says little a short description, such as "Skool, content creation". A dismissed or
+removed category is not suggested for that thread again. As a thread grows, T3 Code
+occasionally checks again in case it changed direction.
+
+Pick a category from the sidebar's filter menu to show only its threads; search and
+thread shortcuts then stay within it. **Uncategorized** shows threads in no category.
+Each thread is marked on its left edge with the colors of its categories, except the
+one you are filtering by. When the filter hides a thread that needs your input or
+approval, the top of the list says so; click it to show all threads.
+
+To show several categories at once, choose **New view…** in the filter menu, name the
+view, and set each category to **Include** or **Exclude**. A view shows threads in any
+included category and in no excluded one; with nothing included, it shows every thread
+outside the excluded categories, uncategorized ones too. Views are shared by every device connected to your
+machines. Edit or delete one with the pencil beside it, or with **Edit sidebar view…**
+in the command palette while it is showing. The alarm clock beside the pencil snoozes
+every thread the view lists until the time you pick, then moves to the next view.
+Threads waiting on your reply or approval are left alone.
+
+To step through filters from the keyboard, assign `sidebar.nextCategory` and
+`sidebar.previousCategory` in **Settings → Keybindings**. Once you have views, the
+shortcut steps through All and each view, passing over views whose threads are all
+snoozed or settled; until then it steps through All, each category, and
+Uncategorized. The command palette also lists **Filter sidebar by
+category…**.
 
 ## Usage limits, subagents, and thread details
 
@@ -108,3 +185,11 @@ Ask a quick side question about a thread without polluting its history. A side c
 - **Find later**: Listed under **Side chats** in thread details (web/desktop) or above the composer (mobile); hidden from the main sidebar.
 - **Bring results back**: Click **Add to chat** in the side chat, or `@`-mention its title in the parent composer (not readable by external OpenCode servers).
 - **Lifecycle**: Closing an unused side chat deletes it. Deleting or archiving the parent thread deletes or archives its side chats.
+
+## Waiting on you
+
+Before an agent hands a thread back, it can list what it needs from you: a decision, a
+step only you can take, work blocked on someone else, or something to review. The thread
+then shows **Waiting on you** above the composer. Pick one of the agent's options, or choose
+**Done…** and add an optional note. The agent wakes five seconds later, so the toast's
+**Undo** can take it back. Writing in the thread clears the list.

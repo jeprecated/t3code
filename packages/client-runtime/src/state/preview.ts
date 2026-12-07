@@ -54,6 +54,11 @@ export function createPreviewEnvironmentAtoms<R, E>(
       idleTtlMs: 0,
       staleTimeMs: 5 * 60_000,
     }),
+    externalTabs: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:external-tabs",
+      tag: WS_METHODS.previewListExternalTabs,
+      staleTimeMs: 5_000,
+    }),
     events: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:preview:events",
       tag: WS_METHODS.subscribePreviewEvents,
