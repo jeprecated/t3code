@@ -9,7 +9,7 @@ import { parseTypedSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { useClientSettings } from "../hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
-import { requestCustomSnooze } from "./CustomSnoozeDialog";
+import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { formatShortTimestamp, parseTimestampDate } from "../timestampFormat";
 import { pickSnoozePreset, resolveSnoozePresets } from "./Sidebar.snooze";
 import { CommandDialog, CommandDialogPopup, CommandFooter } from "./ui/command";
