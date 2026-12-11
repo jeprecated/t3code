@@ -10,6 +10,8 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
+import { hasRunningBackgroundCommand } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
@@ -50,6 +52,7 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
+  SquareTerminalIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
@@ -97,6 +100,7 @@ import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
+import { CATEGORY_SWATCH_CLASS_BY_COLOR } from "../CategorySwatch";
 import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
@@ -345,6 +349,7 @@ function SidebarThreadTooltip({
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
+  const backgroundWork = presentPendingBackgroundWork(thread.pendingBackgroundTasks, m);
   return (
     <>
       <ThreadHoverCard
@@ -449,6 +454,19 @@ function SidebarThreadTooltip({
             <div className="min-w-0 truncate text-foreground/75">
               {terminalProcessLabel(terminalProcessCount, m)}
             </div>
+          </div>
+        ) : null}
+        {backgroundWork ? (
+          <div className="flex min-w-0 items-center gap-2">
+            {backgroundWork.waiting ? (
+              <CircleDotDashedIcon
+                aria-hidden
+                className="size-3 shrink-0 stroke-muted-foreground"
+              />
+            ) : (
+              <SquareTerminalIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+            )}
+            <div className="min-w-0 truncate text-foreground/75">{backgroundWork.title}</div>
           </div>
         ) : null}
         {thread.runtime?.lastError ? (
@@ -667,6 +685,7 @@ const TOP_STATUS_ICONS = {
   failed: CircleAlertIcon,
   done: CircleCheckIcon,
   woke: AlarmClockIcon,
+  command: SquareTerminalIcon,
 } as const;
 
 function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
@@ -692,6 +711,7 @@ type SidebarThreadRowProps = {
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
+  categoryColors: string;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
   variantAction: SidebarSweepAction;
@@ -815,6 +835,27 @@ const NO_INTENT_PREFETCH = {
   onPointerLeave: undefined,
   onPointerDown: undefined,
 } as const;
+
+/** `colors` is space-separated so the memoized row compares it by value. */
+function CategoryStripes(props: { colors: string; variant: "card" | "slim" }) {
+  if (props.colors.length === 0) return null;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute left-px z-10 flex gap-px",
+        props.variant === "card" ? "inset-y-2.5" : "inset-y-2",
+      )}
+    >
+      {props.colors.split(" ").map((color) => (
+        <span
+          key={color}
+          className={cn("w-0.5 rounded-full", CATEGORY_SWATCH_CLASS_BY_COLOR.get(color))}
+        />
+      ))}
+    </span>
+  );
+}
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
@@ -995,7 +1036,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                           icon: "done" as const,
                           className: "text-success-foreground",
                         }
-                      : null;
+                      : hasRunningBackgroundCommand(thread.pendingBackgroundTasks)
+                        ? {
+                            label: gt("Running"),
+                            icon: "command" as const,
+                            className: "text-muted-foreground",
+                          }
+                        : null;
   const topStatus =
     status === "connecting" || status === "reconnecting" || status === "offline"
       ? {
@@ -1854,6 +1901,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            <CategoryStripes colors={props.categoryColors} variant="slim" />
             {inFolder ? null : (
               <span
                 className={cn(
@@ -2116,6 +2164,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
+          <CategoryStripes colors={props.categoryColors} variant="card" />
           <div
             className={cn(
               "flex min-w-0 gap-1.5",

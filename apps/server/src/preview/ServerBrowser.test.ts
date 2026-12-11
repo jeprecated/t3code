@@ -42,6 +42,7 @@ import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
+import * as PortholeBrowser from "./PortholeBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
 
 vi.mock("./ServerBrowserContexts.ts", () => ({
@@ -476,6 +477,14 @@ const asSession = (providerSessionId: string) => ({
 const dependencies = Layer.mergeAll(
   Broker.layer,
   Manager.layer,
+  // A socket that is never there keeps these tests off a developer's running Porthole.
+  PortholeBrowser.layer.pipe(
+    Layer.provide(
+      Layer.succeed(HostProcess.Environment, {
+        PORTHOLE_BROWSER_SOCK: "/nonexistent/t3-server-browser-test/porthole.sock",
+      }),
+    ),
+  ),
   Layer.succeed(ServerEnvironment.ServerEnvironment, {
     getEnvironmentId: Effect.succeed(scope.environmentId),
     getDescriptor: Effect.die("unused descriptor"),

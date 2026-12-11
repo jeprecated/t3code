@@ -24,6 +24,8 @@ export interface CommandScopeOptions {
   /** When-clause context the dispatcher cannot know (terminalOpen, previewOpen), read at event time. */
   readonly context?: () => Partial<ShortcutMatchContext>;
   readonly keybindings?: () => ResolvedKeybindingsConfig;
+  /** Handles commands `commands` cannot list ahead of time, such as one per saved preset. */
+  readonly fallback?: (command: KeybindingCommand) => CommandHandler | undefined;
   /** For shortcuts that are not keybinding commands (Escape, "/"); runs before command lookup. */
   readonly onKeyDown?: CommandHandler;
   /**
@@ -80,11 +82,12 @@ function scopeCommandHandler(scope: CommandScope, event: KeyboardEvent) {
     event,
     options.keybindings?.() ?? appAtomRegistry.get(primaryServerKeybindingsAtom),
     {
-      matchCommand: (candidate) => commands[candidate] !== undefined,
+      matchCommand: (candidate) =>
+        commands[candidate] !== undefined || options.fallback?.(candidate) !== undefined,
       readContext: () => ({ ...readFocusContext(event), ...options.context?.() }),
     },
   );
-  return command === null ? undefined : commands[command];
+  return command === null ? undefined : (commands[command] ?? options.fallback?.(command));
 }
 
 function runScope(scope: CommandScope, event: KeyboardEvent): boolean {

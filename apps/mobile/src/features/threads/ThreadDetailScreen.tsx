@@ -846,7 +846,11 @@ function ThreadDetailBody(
         pendingBackgroundWork.items,
         messages,
       )
-        .map((item) => item.label)
+        .map((compact) => {
+          // Grouped pull request watches come back as a new row without a command.
+          const item = pendingBackgroundWork.items.find((candidate) => candidate === compact);
+          return item?.command === undefined ? compact.label : `${compact.label} (${item.command})`;
+        })
         .join(", ")}`,
       onOpen: () => {
         Keyboard.dismiss();

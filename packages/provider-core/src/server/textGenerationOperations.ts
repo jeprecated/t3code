@@ -12,6 +12,7 @@ import {
   buildCommitMessagePrompt,
   buildPrContentPrompt,
   buildReviewGuidePrompt,
+  buildThreadCategoriesPrompt,
   buildThreadTitlePrompt,
 } from "./textGenerationPrompts.ts";
 import {
@@ -113,6 +114,15 @@ export const generatedThreadTitle = (raw: string) => {
     : Effect.succeed(title);
 };
 
+/** Models echo names with drifting case and spacing; anything not offered is dropped. */
+export function matchThreadCategoryNames(
+  categories: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+  names: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+  const chosen = new Set(names.map(normalize));
+  return categories.filter((category) => chosen.has(normalize(category.name))).map((c) => c.id);
+}
 export function fromRunner(
   name: string,
   runner: Runner,
@@ -233,6 +243,22 @@ export function fromRunner(
     });
   });
 
+  const generateThreadCategories: ProviderTextGeneration["generateThreadCategories"] = Effect.fn(
+    `${name}.generateThreadCategories`,
+  )(function* (input) {
+    const generated = yield* run({
+      operation: "generateThreadCategories",
+      cwd: input.cwd,
+      modelSelection: input.modelSelection,
+      ...buildThreadCategoriesPrompt({
+        conversation: input.conversation,
+        categories: input.categories,
+        currentCategoryNames: input.currentCategoryNames,
+      }),
+    });
+    return { categoryIds: matchThreadCategoryNames(input.categories, generated.categories) };
+  });
+
   return {
     generateCommitMessage,
     generatePrContent,
@@ -240,5 +266,6 @@ export function fromRunner(
     generateThreadTitle,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
+    generateThreadCategories,
   } satisfies ProviderTextGeneration;
 }

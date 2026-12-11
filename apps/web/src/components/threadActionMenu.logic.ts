@@ -28,6 +28,8 @@ export type ThreadActionMenuId =
   | "share-guest"
   | "move-workspace"
   | "continue-elsewhere"
+  | "categories"
+  | `category:${string}`
   | "copy"
   | "copy-path"
   | "copy-branch"
@@ -143,6 +145,12 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** Empty when the thread's environment cannot store categories or none are defined. */
+  readonly categories: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly member: boolean;
+  }>;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -348,6 +356,20 @@ export function buildThreadActionMenuItems(
             icon: "monitor-up",
             // A move waits for nothing: the server refuses one while a turn runs.
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.categories.length > 0
+      ? [
+          {
+            id: "categories" as const,
+            label: resolve(msg("Categories", { $context: "submenu of thread categories" })),
+            icon: "tag",
+            children: state.categories.map((category) => ({
+              id: `category:${category.id}` as const,
+              label: category.label,
+              checked: category.member,
+            })),
           },
         ]
       : []),

@@ -267,7 +267,21 @@ const make = Effect.gen(function* () {
     let startedFromOrigin = false;
     // Set when a repository the project only contains could not get its worktree.
     let leftOutDetail: string | undefined;
-    if (startFromOrigin && projectIsRepository) {
+    // jj workspaces fetch through jj: Agent Tick repositories have no git
+    // remote, and their `jj git fetch` syncs the shared bookmarks.
+    const jujutsuCommand =
+      startFromOrigin && projectIsRepository
+        ? yield* gitWorkflow.jujutsuCommandFor({ cwd: projectCwd })
+        : null;
+    if (jujutsuCommand !== null) {
+      const commit = yield* gitWorkflow
+        .fetchJjBase({ cwd: projectCwd, refName: baseRef, jujutsuCommand })
+        .pipe(asOperationFailed("Unable to fetch through jj"));
+      if (commit !== null) {
+        worktreeBaseRef = commit;
+        startedFromOrigin = true;
+      }
+    } else if (startFromOrigin && projectIsRepository) {
       const resolvedRemoteBase = yield* gitWorkflow
         .fetchWorktreeBaseCommit({ cwd: projectCwd, refName: baseRef })
         .pipe(

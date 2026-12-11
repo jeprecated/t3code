@@ -258,8 +258,13 @@ export function backgroundWorkNowItem(
       (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
     );
     const subagent = item?.type === "subagent" ? item : undefined;
+    const itemCommand = item?.type === "command_execution" ? commandDisplayText(item.input) : "";
     return {
       task,
+      // The command line, where it says more than the label.
+      command:
+        task.command ??
+        (itemCommand.length > 0 && itemCommand !== task.label ? itemCommand : undefined),
       taskId: task.taskId,
       kind: task.kind,
       label:
@@ -303,18 +308,28 @@ export function backgroundWorkNowItem(
         presentation.title
       ),
     description: only ? (
-      only.activity
+      (only.activity ?? (only.command ? <span className="font-mono">{only.command}</span> : null))
     ) : newest ? (
       <>
         {newest.label}: {newest.activity}
       </>
     ) : (
-      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
-        <Fragment key={row.taskId}>
-          {index > 0 ? ", " : null}
-          {row.label}
-        </Fragment>
-      ))
+      compactBackgroundWorkLabels(rows, resolve).map((compact, index) => {
+        // Grouped pull request watches come back as a new row without a command.
+        const command = rows.find((row) => row === compact)?.command;
+        return (
+          <Fragment key={compact.taskId}>
+            {index > 0 ? ", " : null}
+            {compact.label}
+            {command ? (
+              <>
+                {" ("}
+                <span className="font-mono">{command}</span>)
+              </>
+            ) : null}
+          </Fragment>
+        );
+      })
     ),
     actions: (
       <>
