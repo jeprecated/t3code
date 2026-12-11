@@ -293,10 +293,6 @@ import {
   OrchestrationV2RpcSchemas,
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadLaunchError,
-  ThreadWaitNotFoundError,
-  ThreadWaitResolveError,
-  ThreadWaitResolveInput,
-  ThreadWaitResolveResult,
 } from "./orchestrationV2.ts";
 import {
   ProjectCreateNewInput,
@@ -661,7 +657,6 @@ export const WS_METHODS = {
   scheduledTasksDelete: "scheduledTasks.delete",
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
-  threadWaitsResolve: "threadWaits.resolve",
   secretsAnswerRequest: "secrets.answerRequest",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
@@ -2419,16 +2414,6 @@ const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe
   stream: true,
 });
 
-const WsThreadWaitsResolveRpc = Rpc.make(WS_METHODS.threadWaitsResolve, {
-  payload: ThreadWaitResolveInput,
-  success: ThreadWaitResolveResult,
-  error: Schema.Union([
-    ThreadWaitNotFoundError,
-    ThreadWaitResolveError,
-    EnvironmentAuthorizationError,
-  ]),
-});
-
 const WsScheduledTasksUpsertRpc = Rpc.make(WS_METHODS.scheduledTasksUpsert, {
   payload: ScheduledTaskUpsertInput,
   success: ScheduledTaskMutationResult,
@@ -2612,7 +2597,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksDeleteRpc,
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
-  WsThreadWaitsResolveRpc,
   WsSecretsAnswerRequestRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,

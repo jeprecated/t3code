@@ -1,6 +1,4 @@
 import {
-  OrchestrationV2ThreadWait,
-  OrchestrationV2ThreadWaiting,
   OrchestratorMcpFailure,
   OrchestratorMcpThreadListResult,
   OrchestratorMcpThreadReadResult,
@@ -1152,46 +1150,6 @@ const threadShowCommand = Command.make("show", {
   ),
 );
 
-const decodeWaits = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Array(OrchestrationV2ThreadWait)),
-);
-const SetWaitingResult = Schema.Struct({ waiting: Schema.NullOr(OrchestrationV2ThreadWaiting) });
-
-const threadSetWaitingCommand = Command.make("set-waiting", {
-  ...projectLocationFlags,
-  thread: threadArgument,
-  waits: Argument.String("waits").pipe(
-    Argument.withDescription(
-      "JSON array of waits ({id, kind, summary, detail?}), or - to read it from stdin. [] clears them.",
-    ),
-  ),
-  json: jsonFlag,
-}).pipe(
-  Command.withDescription(
-    "Replace what a thread waits on from the user, as its agent's set_waiting does.",
-  ),
-  Command.withHandler((flags) =>
-    Effect.gen(function* () {
-      const threadId = yield* decodeThreadId(flags.thread);
-      const waits = yield* decodeWaits(yield* readMessageArgument(flags.waits)).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ThreadUsageError({ detail: `The waits are not a JSON array of waits: ${cause}` }),
-        ),
-      );
-      yield* withThreadTools(
-        flags,
-        Effect.fn("cli.thread.setWaiting")(function* (tools) {
-          const result = yield* tools.call("set_waiting", { threadId, waits }, SetWaitingResult);
-          yield* flags.json
-            ? printJson(result)
-            : Console.log(waits.length === 0 ? "Cleared." : `Waiting on ${waits.length}.`);
-        }),
-      );
-    }).pipe(reportThreadErrors),
-  ),
-);
-
 export const threadCommand = Command.make("thread").pipe(
   Command.withDescription("Start, message, and read threads on the running server."),
   Command.withSubcommands([
@@ -1199,6 +1157,5 @@ export const threadCommand = Command.make("thread").pipe(
     threadStartCommand,
     threadSendCommand,
     threadShowCommand,
-    threadSetWaitingCommand,
   ]),
 );

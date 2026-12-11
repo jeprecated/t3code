@@ -249,33 +249,6 @@ it.effect("start without a message or --title stops before reaching the server",
   ),
 );
 
-it.effect("set-waiting replaces a thread's waits", () =>
-  Effect.gen(function* () {
-    const wait = { id: "prism", kind: "manual_step", summary: "Switch Prism to the new build." };
-    const { calls, lines } = yield* runAgainstFakeServer(
-      ["set-waiting", threadId, JSON.stringify([wait])],
-      () => ({ waiting: { items: [wait], setAt: "2026-01-01T00:00:00.000Z" } }),
-    );
-    assert.deepStrictEqual(calls, [{ tool: "set_waiting", args: { threadId, waits: [wait] } }]);
-    assert.strictEqual(lines.at(-1), "Waiting on 1.");
-  }),
-);
-
-it.effect("set-waiting refuses waits that are not a JSON array of waits", () =>
-  Effect.gen(function* () {
-    const error = yield* Command.runWith(threadCommand, { version: "0.0.0" })([
-      "set-waiting",
-      threadId,
-      '{"id":"x"}',
-    ]).pipe(Effect.flip);
-    assert.match(error.message, /^The waits are not a JSON array of waits/);
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, TestConsole.layer),
-    ),
-  ),
-);
-
 it.effect(
   "start resolves home-relative project paths while preserving ids and relative paths",
   () =>

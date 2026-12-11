@@ -468,14 +468,6 @@ unarchiving the thread brings them back.
 On mobile, a thread lists its side chats above the composer. Tap one to open it and
 answer its questions.
 
-## Waiting on you
-
-Before an agent hands a thread back, it can list what it needs from you: a decision, a
-step only you can take, work blocked on someone else, or something to review. The thread
-then shows **Waiting on you** above the composer. Pick one of the agent's options, or choose
-**Done…** and add an optional note. The agent wakes five seconds later, so the toast's
-**Undo** can take it back. Writing in the thread clears the list.
-
 ## Snooze until later
 
 To change the choices in the snooze menu, open **Settings → Threads → Snooze options**.

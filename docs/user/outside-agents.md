@@ -189,9 +189,7 @@ result that always includes the thread id.
 `t3 thread list --all --busy` lists every project's threads with work a server
 restart would cut short, so a script can wait for an empty list before
 updating or restarting T3 Code. `t3 thread start` without a message (pass
-`--title`) makes an idle thread. A script can then keep its notes for you there
-with `t3 thread set-waiting "$id" '[{"id":"…","kind":"manual_step","summary":"…"}]'`.
-`[]` clears them.
+`--title`) makes an idle thread.
 
 ## Remove an agent
 
