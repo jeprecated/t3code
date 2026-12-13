@@ -14,7 +14,10 @@ import {
   resolveThreadListStatus,
   type ThreadListStatusInput,
 } from "@t3tools/client-runtime/state/thread-status";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  backgroundWorkHoldsCompletion,
+  hasRunningBackgroundCommand,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
 import { msg } from "gt-react";
@@ -208,6 +211,19 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
 export type SidebarSection = ThreadListSection;
+
+/** The bottom row above the Snoozed shelf. Working rows count only while that shelf is open. */
+export function lastSidebarJumpThread<T>(input: {
+  readonly mainThreads: readonly T[];
+  readonly workingThreads: readonly T[];
+  readonly workingShelfExpanded: boolean;
+}): T | null {
+  return (
+    (input.workingShelfExpanded ? input.workingThreads.at(-1) : undefined) ??
+    input.mainThreads.at(-1) ??
+    null
+  );
+}
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
@@ -1381,6 +1397,15 @@ export function resolveThreadStatusPill(input: {
       label: msg("Completed"),
       colorClass: "text-emerald-600 dark:text-emerald-300/90",
       dotClass: "bg-emerald-500 dark:bg-emerald-300/90",
+      pulse: false,
+    };
+  }
+
+  if (hasRunningBackgroundCommand(thread.pendingBackgroundTasks ?? [])) {
+    return {
+      label: msg("Running"),
+      colorClass: "text-sidebar-muted-foreground",
+      dotClass: "bg-sidebar-muted-foreground",
       pulse: false,
     };
   }

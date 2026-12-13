@@ -208,6 +208,7 @@ import {
   deleteSelectedThreadEntries,
   isSidebarNestedLinkClick,
   isTrailingDoubleClick,
+  lastSidebarJumpThread,
   orderItemsByPreferredIds,
   planSidebarGroupMove,
   threadGroupDestinations,
@@ -609,11 +610,19 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = [
+  const mainThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
       : projectFolders.flatMap((folder) => folder.threads)),
+  ];
+  const lastJumpThread = lastSidebarJumpThread({
+    mainThreads,
+    workingThreads: visibleWorkingThreads,
+    workingShelfExpanded,
+  });
+  const orderedThreads = [
+    ...mainThreads,
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
@@ -668,6 +677,7 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
+    lastJumpThreadKey: lastJumpThread === null ? null : threadShellKey(lastJumpThread),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
@@ -1372,6 +1382,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: allOrderedThreadKeys,
+    lastJumpThreadKey,
     threadByKey,
     settledThreadKeys,
     snoozedThreadKeys,
@@ -1414,6 +1425,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadKeys: allOrderedThreadKeys,
       settledThreads,
     });
+  // A collapsed group hides its members, even the open thread, so jump to the last thread above
+  // Snoozed the list shows.
+  const shownInList = (key: string) => !outlines.get(key)?.collapsed;
+  const visibleLastJumpThreadKey =
+    lastJumpThreadKey === null || shownInList(lastJumpThreadKey)
+      ? lastJumpThreadKey
+      : (allOrderedThreadKeys.findLast((key) => {
+          if (!shownInList(key)) return false;
+          const section = sectionByThreadKey.get(key);
+          return (
+            section === "pinned" ||
+            section === "active" ||
+            (section === "working" && workingShelfExpanded)
+          );
+        }) ?? null);
   // Unpin group also covers pinned members the outline hides (other projects, snoozed, settled),
   // since any of them would bring the group back to Pinned.
   const pinnedThreadsByGroup = threadGroups(
@@ -3397,7 +3423,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         matchCommand: (candidate) =>
           capture
             ? threadTraversalDirectionFromCommand(candidate) !== null
-            : threadJumpIndexFromCommand(candidate) !== null,
+            : threadJumpIndexFromCommand(candidate) !== null || candidate === "thread.jump.last",
         readContext: () => threadShortcutContext(routeThreadRef),
       });
       const navigateToRowKey = (targetRowKey: string | null) => {
@@ -3415,8 +3441,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Traversal runs before a focused editor can consume the key. Jumps wait for the
       // bubble phase, because focused widgets (the SSH host suggestions) claim them.
       const traversalDirection = capture ? threadTraversalDirectionFromCommand(command) : null;
+      const jumpLast = !capture && command === "thread.jump.last";
       const jumpIndex = capture ? null : threadJumpIndexFromCommand(command ?? "");
-      if (traversalDirection === null && jumpIndex === null) return;
+      if (traversalDirection === null && jumpIndex === null && !jumpLast) return;
       if (blockConfirmationShortcut(event)) return;
       if (traversalDirection !== null) {
         navigateToRowKey(
@@ -3426,6 +3453,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             direction: traversalDirection,
           }),
         );
+        return;
+      }
+      if (jumpLast) {
+        navigateToRowKey(visibleLastJumpThreadKey);
         return;
       }
       if (jumpIndex === null) return;
@@ -3442,6 +3473,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   }, [
     draftIdByRowKey,
     keybindings,
+    visibleLastJumpThreadKey,
     navigateToDraft,
     navigateToThread,
     orderedRowKeys,

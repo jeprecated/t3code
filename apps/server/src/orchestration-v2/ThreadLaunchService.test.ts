@@ -1,10 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, it, vi } from "@effect/vitest";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   CommandId,
+  GitCommandError,
   MessageId,
   ProjectId,
   ProviderDriverKind,
@@ -74,6 +75,7 @@ interface LaunchFixtureOptions {
   readonly taskFolders?: Layer.Layer<TaskFolders.TaskFolders>;
   readonly generateBranchName?: TextGeneration.TextGeneration["Service"]["generateBranchName"];
   readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
+  readonly git?: Partial<GitWorkflow.GitWorkflowService["Service"]>;
 }
 
 const makeLaunchFixture = (options: LaunchFixtureOptions) => {
@@ -109,10 +111,17 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
     Layer.provide(layerConfig),
     Layer.provide(layerNode),
   );
-  const layerGitWorkflow = GitWorkflow.layerGitOnly.pipe(
-    Layer.provide(layerGit),
-    Layer.provide(layerVcsDriverRegistry),
-    Layer.provide(layerNode),
+  const layerGitWorkflow = Layer.effect(
+    GitWorkflow.GitWorkflowService,
+    Effect.map(GitWorkflow.GitWorkflowService, (git) => ({ ...git, ...options.git })),
+  ).pipe(
+    Layer.provide(
+      GitWorkflow.layerGitOnly.pipe(
+        Layer.provide(layerGit),
+        Layer.provide(layerVcsDriverRegistry),
+        Layer.provide(layerNode),
+      ),
+    ),
   );
   const layerCheckpointStore = CheckpointStore.layer.pipe(
     Layer.provide(layerGit),
@@ -743,6 +752,96 @@ it.live("refuses a new worktree whose explicit branch already exists", () =>
       }).pipe(Effect.provide(fixture.layer));
     }),
   ),
+);
+
+it.live("starts a jj workspace from origin through jj, not git", () =>
+  withGitRepo("launch-jj-origin-", ({ repo, git }) =>
+    Effect.gen(function* () {
+      const command = (cwd: string, args: ReadonlyArray<string>) =>
+        git.execute({ operation: "launch-test", cwd, args });
+      const jjBase = (yield* command(repo, ["rev-parse", "HEAD"])).stdout.trim();
+      yield* command(repo, ["commit", "--allow-empty", "-m", "local only"]);
+      const fetchJjBase = vi.fn<GitWorkflow.GitWorkflowService["Service"]["fetchJjBase"]>(() =>
+        Effect.succeed(jjBase),
+      );
+      const fetchWorktreeBaseCommit = vi.fn<
+        GitWorkflow.GitWorkflowService["Service"]["fetchWorktreeBaseCommit"]
+      >(() => Effect.succeed(null));
+      const fixture = makeLaunchFixture({
+        workspaceRoot: repo,
+        git: {
+          jujutsuCommandFor: () => Effect.succeed("tick jj"),
+          resolveWorktreeBaseRemote: () =>
+            Effect.succeed({ remoteName: "origin", branchName: "main" }),
+          fetchJjBase,
+          fetchWorktreeBaseCommit,
+        },
+      });
+      yield* Effect.gen(function* () {
+        const launches = yield* ThreadLaunch.ThreadLaunchService;
+        const launched = yield* launches.launch(
+          launchInput({
+            command: "command:launch:jj-origin",
+            thread: "thread:launch:jj-origin",
+            message: "Start from origin with jj",
+            workspace: { type: "worktree", baseRef: "main", startFromOrigin: true },
+          }),
+        );
+        const projection = yield* preparationSettled(launched.threadId);
+        assert.equal(projection.runs[0]?.status, "starting");
+        assert.deepEqual(fetchJjBase.mock.calls[0]?.[0], {
+          cwd: repo,
+          refName: "main",
+          jujutsuCommand: "tick jj",
+        });
+        assert.equal(fetchWorktreeBaseCommit.mock.calls.length, 0);
+        const worktreePath = projection.thread.worktreePath;
+        assert.isNotNull(worktreePath);
+        assert.equal((yield* command(worktreePath!, ["rev-parse", "HEAD"])).stdout.trim(), jjBase);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  ),
+);
+
+it.live("fails a jj workspace's start from origin with jj's fetch error", () =>
+  withGitRepo("launch-jj-fetch-failure-", ({ repo }) => {
+    const detail = "Error: Timed out waiting for the Agent Tick server.";
+    const fixture = makeLaunchFixture({
+      workspaceRoot: repo,
+      git: {
+        jujutsuCommandFor: () => Effect.succeed("tick jj"),
+        fetchJjBase: () =>
+          Effect.fail(
+            new GitCommandError({
+              operation: "GitVcsDriver.fetchJjBase",
+              command: "tick jj git fetch",
+              cwd: repo,
+              detail,
+              exitCode: 1,
+            }),
+          ),
+      },
+    });
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const launched = yield* launches.launch(
+        launchInput({
+          command: "command:launch:jj-fetch-failure",
+          thread: "thread:launch:jj-fetch-failure",
+          message: "Start from origin with jj",
+          workspace: { type: "worktree", baseRef: "main", startFromOrigin: true },
+        }),
+      );
+      const projection = yield* preparationSettled(launched.threadId);
+      assert.equal(projection.runs[0]?.status, "failed");
+      assert.include(
+        projection.turnItems.find((item) => item.type === "error")?.failure.message ?? "",
+        detail,
+      );
+      assert.isNull(projection.thread.worktreePath);
+      assert.equal(fixture.setupCalls.length, 0);
+    }).pipe(Effect.provide(fixture.layer));
+  }),
 );
 
 it.live("leaves delegated tasks out of the top-level project list", () =>

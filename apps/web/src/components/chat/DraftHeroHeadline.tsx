@@ -320,6 +320,7 @@ function DraftHeroProjectPicker({
   const baseFilter = ComboboxPrimitive.useFilter();
   const combobox = useVirtualizedCombobox();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
+  const projectShortcut = shortcutLabelForCommand(keybindings, "composer.project");
 
   const projectPickerEntries = hasPopupContent
     ? buildSidebarProjectPickerEntries({
@@ -434,9 +435,24 @@ function DraftHeroProjectPicker({
         >
           <DraftProjectName value={triggerLabel} singleLine />
         </TooltipTrigger>
-        {resolvedProjectTitle && !isScratchDraft ? (
-          <TooltipPopup side="top" dir={textDirection(resolvedProjectTitle)}>
-            {resolvedProjectTitle}
+        {(resolvedProjectTitle && !isScratchDraft) || projectShortcut ? (
+          <TooltipPopup
+            side="top"
+            dir={
+              resolvedProjectTitle && !isScratchDraft && !projectShortcut
+                ? textDirection(resolvedProjectTitle)
+                : undefined
+            }
+          >
+            {projectShortcut
+              ? gt`${{
+                  // Isolate the title in its own direction so it neither flips nor reorders the shortcut.
+                  project:
+                    isScratchDraft || !resolvedProjectTitle
+                      ? gt`Choose a project`
+                      : `${textDirection(resolvedProjectTitle) === "rtl" ? "\u2067" : "\u2066"}${resolvedProjectTitle}\u2069`,
+                }} · ${{ shortcut: projectShortcut }}`
+              : resolvedProjectTitle}
           </TooltipPopup>
         ) : null}
       </Tooltip>

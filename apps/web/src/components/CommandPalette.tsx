@@ -122,7 +122,10 @@ import {
   copyPromptLink,
   promptLinkRepositoryOf,
 } from "./promptLinks/copyPromptLink";
-import { useClientSettings } from "../hooks/useSettings";
+import { useClientSettings, useNewThreadPresets } from "../hooks/useSettings";
+import { useStartNewThreadPreset } from "../hooks/useStartNewThreadPreset";
+import { commandForNewThreadPreset } from "../newThreadPresets";
+import { requestSaveDraftAsNewThreadPreset } from "./chat/newThreadPresetActionBus";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
@@ -291,6 +294,7 @@ import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { ThreadSwitcher } from "./ThreadSwitcher";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
@@ -315,6 +319,7 @@ const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
+const NEW_THREAD_PRESET_GROUP = "presets";
 
 /** The submenu an open intent starts in; its groups resolve while rendering. */
 function openIntentView(
@@ -331,6 +336,11 @@ function openIntentView(
       return {
         addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: NEW_THREAD_IN_GROUP, label: resolve(msg("Projects")), items: [] }],
+      };
+    case "new-thread-preset":
+      return {
+        addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
+        groups: [{ value: NEW_THREAD_PRESET_GROUP, label: resolve(msg("Presets")), items: [] }],
       };
     case "change-theme":
       return {
@@ -360,6 +370,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
     dispatchCommandPalette({ _tag: "OpenChildSearch", mode, context });
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
+  // Escape steps back from the file and content overlays to the palette; the
+  // thread switcher is a quick jump, so Escape closes it outright.
+  const escapeReturnsToCommand = state.mode === "files" || state.mode === "content";
 
   return (
     <ComposerHandleContext value={composerHandleRef}>
@@ -372,7 +385,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
             eventDetails.cancel();
             return;
           }
-          if (!open && eventDetails.reason === "escape-key" && state.mode !== "command") {
+          if (!open && eventDetails.reason === "escape-key" && escapeReturnsToCommand) {
             eventDetails.cancel();
             dispatchCommandPalette({ _tag: "BackToCommand" });
             return;
@@ -422,7 +435,9 @@ function CommandPaletteDialog(props: {
           ? gt`File picker`
           : props.mode === "content"
             ? gt`Search project contents`
-            : gt`Command palette`
+            : props.mode === "threads"
+              ? gt`Switch thread`
+              : gt`Command palette`
       }
       className={cn("overflow-hidden", props.mode === "content" && "h-105")}
       data-command-palette="true"
@@ -447,6 +462,8 @@ function CommandPaletteDialog(props: {
         <ProjectFilePicker setOpen={props.setOpen} />
       ) : props.mode === "content" ? (
         <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+      ) : props.mode === "threads" ? (
+        <ThreadSwitcher setOpen={props.setOpen} />
       ) : (
         <OpenCommandPaletteDialog
           key={props.session}
@@ -564,6 +581,8 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
+  const newThreadPresets = useNewThreadPresets();
+  const startNewThreadPreset = useStartNewThreadPreset();
   const projects = useProjects();
   const issuesPanelEnvironmentId =
     environments.find((environment) => environment.serverConfig?.environment.capabilities.issues)
@@ -1149,6 +1168,22 @@ function OpenCommandPaletteDialog(props: {
   const projectThreadItems = openingOrderThreadItems.map(
     (item) => projectJumpItems.get(item.value) ?? item,
   );
+  const newThreadPresetItems = newThreadPresets.map((preset) => ({
+    kind: "action" as const,
+    value: `new-thread-preset:${preset.id}`,
+    searchTerms: ["preset", preset.name],
+    title: preset.name,
+    icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: commandForNewThreadPreset(preset.id),
+    run: () => startNewThreadPreset(preset),
+  }));
+  // Presets lead "New thread in…", since each picks its project itself.
+  const newThreadInGroups = [
+    ...(newThreadPresetItems.length > 0
+      ? [{ value: NEW_THREAD_PRESET_GROUP, label: gt`Presets`, items: newThreadPresetItems }]
+      : []),
+    { value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems },
+  ];
 
   const {
     threadItems: allThreadItems,
@@ -1591,7 +1626,55 @@ function OpenCommandPaletteDialog(props: {
       title: gt`New thread in...`,
       icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
       addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
-      groups: [{ value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems }],
+      groups: newThreadInGroups,
+    });
+  }
+
+  if (newThreadPresetItems.length > 0) {
+    actionItems.push({
+      kind: "submenu",
+      value: "action:new-thread-from-preset",
+      searchTerms: ["new thread", "preset", "pick", "choose"],
+      title: gt`New thread from preset...`,
+      icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+      addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
+      shortcutCommand: "chat.newFromPreset",
+      groups: [
+        { value: NEW_THREAD_PRESET_GROUP, label: gt`Presets`, items: newThreadPresetItems },
+      ],
+    });
+  }
+
+  for (const preset of newThreadPresets) {
+    actionItems.push({
+      kind: "action",
+      value: `action:new-thread-preset:${preset.id}`,
+      searchTerms: ["new thread", "preset", preset.name],
+      title: (
+        <T>
+          New thread from{" "}
+          <span className="font-semibold">
+            <Var>{preset.name}</Var>
+          </span>
+        </T>
+      ),
+      searchTitle: gt`New thread from ${{ preset: preset.name }}`,
+      icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: commandForNewThreadPreset(preset.id),
+      run: () => startNewThreadPreset(preset),
+    });
+  }
+
+  if (paletteRouteTarget?.kind === "draft") {
+    actionItems.push({
+      kind: "action",
+      value: "action:save-draft-as-new-thread-preset",
+      searchTerms: ["preset", "save", "new thread", "draft", "template"],
+      title: gt`Save draft as new-thread preset…`,
+      icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        requestSaveDraftAsNewThreadPreset();
+      },
     });
   }
 
@@ -1871,6 +1954,19 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push({
     kind: "action",
+    value: "action:switch-thread",
+    searchTerms: ["switch thread", "go to thread", "jump to thread", "find thread"],
+    title: gt`Switch thread`,
+    icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+    keepOpen: true,
+    shortcutCommand: "threadSwitcher.toggle",
+    run: async () => {
+      dispatchCommandPalette({ _tag: "ToggleMode", mode: "threads" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
     value: "action:search-project-contents",
     searchTerms: ["search project", "find in files", "grep", "content search", "text search"],
     title: gt`Search project contents`,
@@ -2143,22 +2239,29 @@ function OpenCommandPaletteDialog(props: {
         ? addProjectEntryGroups()
         : currentView?.groups[0]?.value === "environments"
           ? addProjectEnvironmentGroups
-          : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
-            ? [
-                {
-                  value: NEW_THREAD_IN_GROUP,
-                  label: gt`Projects`,
-                  // Every project archived and no "No project" home leaves only adding one.
-                  items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
-                },
-              ]
-            : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
-              ? portForwardItem.groups
-              : currentView?.groups[0]?.value === "themes"
-                ? changeThemeItem.groups
-                : currentView?.groups[0]?.value === "appearance"
-                  ? changeAppearanceItem.groups
-                  : (currentView?.groups ?? rootGroups);
+          : currentView?.groups.some((group) => group.value === NEW_THREAD_IN_GROUP)
+            ? newThreadInGroups.map((group) =>
+                // Every project archived and no "No project" home leaves only adding one.
+                group.value === NEW_THREAD_IN_GROUP && group.items.length === 0
+                  ? { ...group, items: [addProjectAction] }
+                  : group,
+              )
+            : currentView?.groups[0]?.value === NEW_THREAD_PRESET_GROUP
+              ? [
+                  {
+                    value: NEW_THREAD_PRESET_GROUP,
+                    label: gt`Presets`,
+                    items: newThreadPresetItems,
+                  },
+                ]
+              : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) &&
+                  portForwardItem
+                ? portForwardItem.groups
+                : currentView?.groups[0]?.value === "themes"
+                  ? changeThemeItem.groups
+                  : currentView?.groups[0]?.value === "appearance"
+                    ? changeAppearanceItem.groups
+                    : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

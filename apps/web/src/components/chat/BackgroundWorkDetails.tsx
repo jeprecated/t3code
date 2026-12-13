@@ -9,6 +9,7 @@ import {
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { backgroundWorkOutputSource } from "@t3tools/client-runtime/state/thread-execution";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
@@ -27,7 +28,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../ui/dialog";
-import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import {
+  CommandOutputPanel,
+  useBackgroundTaskOutput,
+  useCommandOutputStreaming,
+} from "./CommandOutputPanel";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 
 function RemoteSubagentOpenButton(props: {
@@ -55,6 +60,14 @@ function RemoteSubagentOpenButton(props: {
     </Button>
   );
 }
+
+/** Where a section's live output streams from: a running command row, or a background command by task. */
+type BackgroundWorkOutput =
+  | { readonly threadId: ThreadId; readonly itemId: TurnItemId }
+  | { readonly threadId: ThreadId; readonly taskId: string };
+
+const backgroundWorkOutputKey = (output: BackgroundWorkOutput) =>
+  "itemId" in output ? `item:${output.itemId}` : `task:${output.taskId}`;
 
 export function BackgroundWorkDetails(props: {
   readonly environmentId: EnvironmentId;
@@ -88,6 +101,7 @@ export function BackgroundWorkDetails(props: {
   const [open, setOpen] = useState(false);
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
   const parentRef = scopeThreadRef(props.environmentId, props.threadId);
+  const streamsTaskOutput = useBackgroundTaskOutput(props.environmentId);
   const sections = props.tasks.map((task) => {
     const item = props.turnItems.findLast((candidate) =>
       task.itemId === undefined
@@ -102,8 +116,23 @@ export function BackgroundWorkDetails(props: {
       : command
         ? gt({ context: "title of a background shell command" })`Command`
         : kindLabel(task.kind);
-    const itemId = task.itemId ?? (item?.type === "command_execution" ? item.id : undefined);
-    const outputItemId = itemId && streamsOutput && item?.status === "running" ? itemId : undefined;
+    // The row this section resolved streams its own output; otherwise a provider-listed command
+    // without one (Claude's background Bash) is read by task id.
+    const runningRow =
+      item?.type === "command_execution" && item.status === "running" ? item : undefined;
+    const source = runningRow ? undefined : backgroundWorkOutputSource(task, props.turnItems);
+    const output: BackgroundWorkOutput | undefined = runningRow
+      ? streamsOutput
+        ? {
+            threadId: task.sourceThreadId ?? runningRow.threadId ?? props.threadId,
+            itemId: runningRow.id,
+          }
+        : undefined
+      : source?.kind === "item" && streamsOutput
+        ? { threadId: source.threadId ?? props.threadId, itemId: source.itemId }
+        : source?.kind === "task" && streamsTaskOutput
+          ? { threadId: props.threadId, taskId: source.taskId }
+          : undefined;
     const childThreadId = task.kind === "subagent" ? task.childThreadId : undefined;
     const remoteChild =
       task.kind === "subagent" && item?.type === "subagent" ? item.remoteChild : undefined;
@@ -117,34 +146,38 @@ export function BackgroundWorkDetails(props: {
       item,
       command,
       title,
-      outputItemId,
+      output,
       childThreadId,
       remoteChild,
       addsToLine,
     };
   });
   const [only] = sections.length === 1 ? sections : [];
-  const [outputSeenFor, setOutputSeenFor] = useState<TurnItemId | null>(null);
+  const [outputSeenFor, setOutputSeenFor] = useState<string | null>(null);
+  const onlyOutputKey = only?.output === undefined ? undefined : backgroundWorkOutputKey(only.output);
   // Only the output says whether a running command has printed anything, so watch it until the
   // first text arrives, then stop. A silent command sends nothing after the first frame.
-  const probedItemId =
-    only && !only.addsToLine && only.outputItemId !== outputSeenFor ? only.outputItemId : undefined;
+  const probedKey =
+    only && !only.addsToLine && onlyOutputKey !== outputSeenFor ? onlyOutputKey : undefined;
+  const probedOutput = probedKey ? only?.output : undefined;
   const probe = useEnvironmentQuery<CommandOutputView, unknown>(
-    only && probedItemId
-      ? orchestrationEnvironment.v2.commandOutput({
-          environmentId: props.environmentId,
-          input: {
-            threadId: only.task.sourceThreadId ?? only.item?.threadId ?? props.threadId,
-            itemId: probedItemId,
-          },
-        })
-      : null,
+    probedOutput === undefined
+      ? null
+      : "itemId" in probedOutput
+        ? orchestrationEnvironment.v2.commandOutput({
+            environmentId: props.environmentId,
+            input: { threadId: probedOutput.threadId, itemId: probedOutput.itemId },
+          })
+        : orchestrationEnvironment.v2.backgroundTaskOutput({
+            environmentId: props.environmentId,
+            input: { threadId: probedOutput.threadId, taskId: probedOutput.taskId },
+          }),
   );
-  if (probedItemId && probe.data && probe.data.output.text.length > 0) {
-    setOutputSeenFor(probedItemId);
+  if (probedKey && probe.data && probe.data.output.text.length > 0) {
+    setOutputSeenFor(probedKey);
   }
   const repeatsLine =
-    !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
+    !!only && !only.addsToLine && (!onlyOutputKey || onlyOutputKey !== outputSeenFor);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
@@ -165,8 +198,7 @@ export function BackgroundWorkDetails(props: {
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-5">
-            {sections.map(
-              ({ task, item, command, title, outputItemId, childThreadId, remoteChild }) => (
+            {sections.map(({ task, command, title, output, childThreadId, remoteChild }) => (
                 <section key={task.taskId} className="space-y-2 text-sm">
                   <div className="flex items-baseline justify-between gap-3">
                     <h3 className="font-medium">{title}</h3>
@@ -181,12 +213,11 @@ export function BackgroundWorkDetails(props: {
                       <ShellCommandBlock command={command} />
                     </div>
                   ) : null}
-                  {outputItemId ? (
+                  {output ? (
                     <div className="font-mono text-xs whitespace-pre-wrap break-words">
                       <CommandOutputPanel
                         environmentId={props.environmentId}
-                        threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
-                        itemId={outputItemId}
+                        {...output}
                       />
                     </div>
                   ) : null}

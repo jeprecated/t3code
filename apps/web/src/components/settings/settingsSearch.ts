@@ -407,6 +407,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "floating-terminal-border",
+    title: msg("Floating terminal border"),
+    to: "/settings/appearance",
+    searchTerms: [msg("popover outline frame edge width thickness color colour")],
+  },
+  {
     id: "chat-width",
     title: msg("Chat width"),
     to: "/settings/appearance",
@@ -1394,6 +1400,13 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/source-control",
     scope: "project-defaults",
     searchTerms: [msg("auto pull default branch current checkout fast forward upstream")],
+  },
+  {
+    id: "jujutsu-workspaces",
+    title: msg("Jujutsu workspaces"),
+    to: "/settings/source-control",
+    scope: "project-defaults",
+    searchTerms: [msg("jj jujutsu workspace colocate colocated worktree vcs")],
   },
   {
     id: "remove-agent-credits-on-merge",
