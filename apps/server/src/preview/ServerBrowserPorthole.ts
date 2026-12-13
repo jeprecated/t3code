@@ -907,6 +907,9 @@ export const make = Effect.gen(function* () {
     if (tab.viewport) viewer.push({ _tag: "viewport", ...tab.viewport });
     return {
       output,
+      // Porthole streams Firefox's own frames and takes no pause or size cap, so both are no-ops.
+      setPaused: () => Effect.void,
+      setFrameCap: () => Effect.void,
       input: (raw: unknown) =>
         Effect.promise(async () => {
           if (!viewer.canOperate || typeof raw !== "object" || raw === null) return;
