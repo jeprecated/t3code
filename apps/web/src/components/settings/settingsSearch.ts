@@ -542,22 +542,6 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
   },
   {
-    id: "thread-categories",
-    title: msg("Thread categories"),
-    to: "/settings/general",
-    searchTerms: [
-      msg(
-        "filter sidebar threads repositories client work color stripe rules groups focus suggested tags agents",
-      ),
-    ],
-  },
-  {
-    id: "thread-category-views",
-    title: msg("Sidebar views"),
-    to: "/settings/general",
-    searchTerms: [msg("filter sidebar categories combine several shortcut cycle order")],
-  },
-  {
     id: "snooze-limited-threads",
     title: msg("Snooze until limits reset"),
     to: "/settings/threads",

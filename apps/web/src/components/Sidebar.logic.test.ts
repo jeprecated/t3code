@@ -15,10 +15,7 @@ import {
 import {
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
-  countSidebarThreadsNeedingUserOutsideScope,
   deleteSelectedThreadEntries,
-  filterSidebarV2VisibleThreads,
-  sidebarOlderSettledCountedThreads,
   getFallbackThreadIdAfterDelete,
   lastSidebarJumpThread,
   pinOrderKeyBetween,
@@ -45,7 +42,6 @@ import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { unloadedOlderSettledCount } from "@t3tools/client-runtime/state/threads";
 import {
   adjacentGroupMembers,
   placePinnedGroups,
@@ -1033,8 +1029,6 @@ describe("Working shelf (beta)", () => {
 
 describe("resolveSidebarRouteReveal", () => {
   const scopedProjectKeys = new Set(["environment-test:project-scoped"]);
-  const inScope = (thread: { environmentId: string; projectId: string }) =>
-    scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`);
   const hidden = makeThreadFixture({ projectId: ProjectId.make("project-other") });
   const hiddenKey = "environment-test:thread-test";
   const findThread = (key: string) => (key === hiddenKey ? hidden : undefined);
@@ -1046,7 +1040,7 @@ describe("resolveSidebarRouteReveal", () => {
         routeKey: hiddenKey,
         routeKeyInPlace: false,
         isSearching: false,
-        inScope,
+        scopedProjectKeys,
         delegatedUnderParent: new Set(),
         findThread,
       }),
@@ -1117,84 +1111,6 @@ describe("shouldCreateNewThreadInCurrentProject", () => {
     expect(shouldCreateNewThreadInCurrentProject(false, 1, 3)).toBe(true);
     expect(shouldCreateNewThreadInCurrentProject(false, 0, 0)).toBe(true);
     expect(shouldCreateNewThreadInCurrentProject(true, 2, 2)).toBe(true);
-  });
-});
-
-describe("sidebarOlderSettledCountedThreads", () => {
-  const environmentId = EnvironmentId.make("environment-test");
-  const projectId = ProjectId.make("project-test");
-  const olderSettled = (id: string) =>
-    makeThreadFixture({
-      id: ThreadId.make(id),
-      settledOverride: "settled",
-      settledAt: "2026-01-01T00:00:00.000Z",
-    });
-  // Two older settled threads in one project: one in the category, one outside it.
-  const inCategory = olderSettled("in-category");
-  const outsideCategory = olderSettled("outside-category");
-  const threads = [inCategory, outsideCategory];
-  const inScope = (thread: (typeof threads)[number]) => thread.id === inCategory.id;
-  const unloaded = (held: ReadonlyArray<(typeof threads)[number]>) =>
-    unloadedOlderSettledCount({
-      olderSettled: () => ({
-        before: "2026-02-01T00:00:00.000Z",
-        beforeMs: Date.parse("2026-02-01T00:00:00.000Z"),
-        counts: new Map([[projectId, 2]]),
-      }),
-      scopes: [{ environmentId, projectIds: null }],
-      threads: held,
-    });
-
-  it("leaves nothing unloaded under a category once every page has loaded", () => {
-    const visibleThreads = filterSidebarV2VisibleThreads(threads, inScope, new Set());
-    expect(unloaded(visibleThreads)).toBe(1);
-    const counted = sidebarOlderSettledCountedThreads({
-      threads,
-      visibleThreads,
-      inScope,
-      pagesEveryProject: true,
-      delegatedUnderParent: new Set(),
-    });
-    expect(unloaded(counted)).toBe(0);
-  });
-
-  it("keeps the scope's own threads when pages follow a project scope", () => {
-    const visibleThreads = filterSidebarV2VisibleThreads(threads, inScope, new Set());
-    expect(
-      sidebarOlderSettledCountedThreads({
-        threads,
-        visibleThreads,
-        inScope,
-        pagesEveryProject: false,
-        delegatedUnderParent: new Set(),
-      }),
-    ).toBe(visibleThreads);
-  });
-});
-
-describe("countSidebarThreadsNeedingUserOutsideScope", () => {
-  it("counts only hidden threads that are blocked on the user", () => {
-    const inScope = makeThreadFixture({ id: ThreadId.make("in"), hasPendingUserInput: true });
-    const hiddenInput = makeThreadFixture({
-      id: ThreadId.make("input"),
-      hasPendingUserInput: true,
-    });
-    const hiddenApproval = makeThreadFixture({
-      id: ThreadId.make("approval"),
-      hasPendingApprovals: true,
-    });
-    const hiddenIdle = makeThreadFixture({ id: ThreadId.make("idle") });
-    const hiddenArchived = makeThreadFixture({
-      id: ThreadId.make("archived"),
-      hasPendingUserInput: true,
-      archivedAt: "2026-01-02T00:00:00.000Z",
-    });
-    const threads = [inScope, hiddenInput, hiddenApproval, hiddenIdle, hiddenArchived];
-
-    expect(
-      countSidebarThreadsNeedingUserOutsideScope(threads, (thread) => thread.id === inScope.id),
-    ).toBe(2);
-    expect(countSidebarThreadsNeedingUserOutsideScope(threads, null)).toBe(0);
   });
 });
 

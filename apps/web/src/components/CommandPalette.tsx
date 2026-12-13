@@ -76,9 +76,6 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
-  LayersIcon,
-  PlusIcon,
-  ListFilterIcon,
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
@@ -88,7 +85,6 @@ import {
   PinOffIcon,
   PlugIcon,
   SquarePenIcon,
-  TagIcon,
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
@@ -211,21 +207,6 @@ import {
   newProjectId,
 } from "../lib/utils";
 import { buildThreadRouteParams } from "../threadRoutes";
-import {
-  environmentSupportsThreadCategories,
-  resolveThreadCategoryMembership,
-  selectSidebarCategoryScope,
-  useThreadCategories,
-  useThreadCategoriesEditable,
-  useThreadCategoryViews,
-  useUpdateThreadCategories,
-} from "../threadCategories";
-import { useUiStateStore } from "../uiStateStore";
-import { editCurrentSidebarView, openSidebarViewEditor } from "./SidebarViewDialog";
-import { openNewThreadCategoryDialog } from "./ThreadCategoryDialog";
-import { CategorySwatch } from "./CategorySwatch";
-import { resolveSidebarCategoryScope } from "@t3tools/client-runtime/state/sidebar-categories";
-import { threadCategoryChange, threadCategoryLabel } from "@t3tools/shared/threadCategories";
 import {
   applyWslEnvironmentConfiguration,
   parseWslUncPath,
@@ -569,16 +550,6 @@ function OpenCommandPaletteDialog(props: {
   const [workspaceFolderPending, setWorkspaceFolderPending] = useState(false);
   const [workspaceFolderError, setWorkspaceFolderError] = useState<string | null>(null);
   const workspaceFolderSubmitting = useRef(false);
-  const sidebarProjectScoped = useUiStateStore((store) => store.sidebarProjectScopeKeys.length > 0);
-  const threadCategories = useThreadCategories();
-  const threadCategoryViews = useThreadCategoryViews();
-  const threadCategoriesEditable = useThreadCategoriesEditable();
-  const updateThreadCategories = useUpdateThreadCategories();
-  const sidebarCategoryScope = resolveSidebarCategoryScope(
-    useUiStateStore((store) => store.sidebarCategoryScope),
-    threadCategories,
-    threadCategoryViews,
-  );
   const createProject = useAtomCommand(projectEnvironment.create, {
     reportFailure: false,
   });
@@ -2069,184 +2040,6 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);
 
-  let sidebarCategoryItem: CommandPaletteSubmenuItem | null = null;
-  if (threadCategories.length > 0) {
-    const scopeTrailing = (current: boolean) =>
-      current ? (
-        <span className="text-xs text-muted-foreground/70">
-          <T>Current</T>
-        </span>
-      ) : undefined;
-    sidebarCategoryItem = {
-      kind: "submenu",
-      value: "action:sidebar-category",
-      searchTerms: ["category", "categories", "sidebar", "filter", "focus", "group", "threads"],
-      title: gt`Filter sidebar by category…`,
-      icon: <ListFilterIcon className={ITEM_ICON_CLASS} />,
-      addonIcon: <ListFilterIcon className={ADDON_ICON_CLASS} />,
-      shortcutCommand: "sidebar.nextCategory",
-      groups: [
-        {
-          value: "sidebar-category",
-          label: gt`Filter sidebar by category`,
-          items: [
-            {
-              kind: "action",
-              value: "sidebar-category:all",
-              title: gt`All projects`,
-              searchTerms: ["all", "everything"],
-              icon: <ListFilterIcon className={ITEM_ICON_CLASS} />,
-              titleTrailingContent: scopeTrailing(
-                sidebarCategoryScope === null && !sidebarProjectScoped,
-              ),
-              run: async () => selectSidebarCategoryScope(null),
-            },
-            ...threadCategoryViews.map((view): CommandPaletteActionItem => ({
-              kind: "action",
-              value: `sidebar-category:view:${view.id}`,
-              title: view.name,
-              searchTerms: [view.name, "view"],
-              icon: <LayersIcon className={ITEM_ICON_CLASS} />,
-              titleTrailingContent: scopeTrailing(
-                sidebarCategoryScope?.type === "view" && sidebarCategoryScope.viewId === view.id,
-              ),
-              run: async () => selectSidebarCategoryScope({ type: "view", viewId: view.id }),
-            })),
-            ...threadCategories.map((category): CommandPaletteActionItem => ({
-              kind: "action",
-              value: `sidebar-category:${category.id}`,
-              title: threadCategoryLabel(category),
-              searchTerms: [category.name, "category"],
-              icon: <CategorySwatch color={category.color} className="size-3" />,
-              titleTrailingContent: scopeTrailing(
-                sidebarCategoryScope?.type === "category" &&
-                  sidebarCategoryScope.categoryId === category.id,
-              ),
-              run: async () =>
-                selectSidebarCategoryScope({ type: "category", categoryId: category.id }),
-            })),
-            {
-              kind: "action",
-              value: "sidebar-category:uncategorized",
-              title: gt`Uncategorized`,
-              searchTerms: ["uncategorized", "other", "rest"],
-              icon: <CategorySwatch color={null} className="size-3 text-icon-muted" />,
-              titleTrailingContent: scopeTrailing(sidebarCategoryScope?.type === "uncategorized"),
-              run: async () => selectSidebarCategoryScope({ type: "uncategorized" }),
-            },
-          ],
-        },
-      ],
-    };
-    actionItems.push(sidebarCategoryItem);
-    const editingView = sidebarCategoryScope?.type === "view";
-    actionItems.push({
-      kind: "action",
-      value: "action:sidebar-view-edit",
-      searchTerms: ["view", "views", "sidebar", "filter", "categories", "new", "edit", "create"],
-      title: editingView ? gt`Edit sidebar view…` : gt`New sidebar view…`,
-      icon: <LayersIcon className={ITEM_ICON_CLASS} />,
-      run: async () => editCurrentSidebarView(),
-    });
-    if (editingView) {
-      actionItems.push({
-        kind: "action",
-        value: "action:sidebar-view-new",
-        searchTerms: ["view", "views", "sidebar", "filter", "categories", "new", "create"],
-        title: gt`New sidebar view…`,
-        icon: <LayersIcon className={ITEM_ICON_CLASS} />,
-        run: async () => openSidebarViewEditor(),
-      });
-    }
-  }
-
-  if (threadCategoriesEditable) {
-    actionItems.push({
-      kind: "action",
-      value: "action:thread-category-new",
-      searchTerms: ["category", "categories", "tag", "sidebar", "new", "create", "add"],
-      title: gt`New thread category…`,
-      icon: <PlusIcon className={ITEM_ICON_CLASS} />,
-      run: async () => openNewThreadCategoryDialog(),
-    });
-  }
-
-  let threadCategoriesItem: CommandPaletteSubmenuItem | null = null;
-  if (
-    activeThread &&
-    threadCategories.length > 0 &&
-    environmentSupportsThreadCategories(activeThreadServerConfig)
-  ) {
-    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
-    const membership = resolveThreadCategoryMembership({
-      categories: threadCategories,
-      subject: {
-        environmentId: activeThread.environmentId,
-        providerInstanceId: activeThread.providerInstanceId,
-        branch: activeThread.branch,
-        project:
-          projectByKey.get(`${activeThread.environmentId}:${activeThread.projectId}`) ?? null,
-      },
-      state: activeThread.categories,
-    });
-    const canOperate = readEnvironmentScope(
-      activeThread.environmentId,
-      AuthOrchestrationOperateScope,
-    );
-    threadCategoriesItem = {
-      kind: "submenu",
-      value: "action:thread-categories",
-      searchTerms: ["categories", "category", "focus", "group", "tag", "thread"],
-      title: gt`Thread categories…`,
-      ...(membership.categoryIds.length > 0
-        ? {
-            description: threadCategories
-              .filter((category) => membership.categoryIds.includes(category.id))
-              .map(threadCategoryLabel)
-              .join(" · "),
-          }
-        : {}),
-      icon: <TagIcon className={ITEM_ICON_CLASS} />,
-      addonIcon: <TagIcon className={ADDON_ICON_CLASS} />,
-      disabled: !canOperate,
-      groups: [
-        {
-          value: "thread-categories",
-          label: gt`Thread categories`,
-          items: threadCategories.map((category): CommandPaletteActionItem => {
-            const member = membership.categoryIds.includes(category.id);
-            return {
-              kind: "action",
-              value: `thread-categories:${category.id}`,
-              title: threadCategoryLabel(category),
-              searchTerms: [category.name, "category"],
-              icon: <CategorySwatch color={category.color} className="size-3" />,
-              titleTrailingContent: member ? (
-                <span className="text-xs text-muted-foreground/70">
-                  <T>In this thread</T>
-                </span>
-              ) : undefined,
-              // Stays open so several categories can be toggled in one pass; the
-              // submenu re-reads the thread, so each row's state updates in place.
-              keepOpen: true,
-              run: () =>
-                updateThreadCategories(threadRef, {
-                  changes: [
-                    threadCategoryChange({
-                      ruleCategoryIds: membership.ruleCategoryIds,
-                      categoryId: category.id,
-                      member: !member,
-                    }),
-                  ],
-                }),
-            };
-          }),
-        },
-      ],
-    };
-    actionItems.push(threadCategoriesItem);
-  }
-
   actionItems.push(themeEditorItem);
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
@@ -2467,12 +2260,7 @@ function OpenCommandPaletteDialog(props: {
                   ? changeThemeItem.groups
                   : currentView?.groups[0]?.value === "appearance"
                     ? changeAppearanceItem.groups
-                    : currentView?.groups[0]?.value === "sidebar-category" && sidebarCategoryItem
-                      ? sidebarCategoryItem.groups
-                      : currentView?.groups[0]?.value === "thread-categories" &&
-                          threadCategoriesItem
-                        ? threadCategoriesItem.groups
-                        : (currentView?.groups ?? rootGroups);
+                    : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

@@ -8,7 +8,6 @@ import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import {
   filterVisibleThreadListThreads,
   type ThreadListSection,
-  type VisibleThreadListThread,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
@@ -31,7 +30,6 @@ import { defaultAnimateLayoutChanges, type AnimateLayoutChanges } from "@dnd-kit
 import {
   type ContextMenuItem,
   type EnvironmentId,
-  isListedThreadLineage,
   type ProjectId,
   type ResolvedKeybindingsConfig,
   type ScopedProjectRef,
@@ -848,56 +846,6 @@ export async function deleteSelectedThreadEntries<
   }
 
   return { deletedThreadKeys, firstFailure };
-}
-
-/**
- * `delegatedUnderParent` holds the tasks linked environments run for a thread
- * the sidebar lists, by thread key; they show under that thread, as subagents do.
- * `inScope` is the sidebar's project or category scope. It applies before the
- * shared filter, so only a continuation the sidebar lists hides its source.
- */
-export function filterSidebarV2VisibleThreads<T extends VisibleThreadListThread>(
-  threads: readonly T[],
-  inScope: ((thread: T) => boolean) | null,
-  delegatedUnderParent: ReadonlySet<string>,
-): T[] {
-  return filterVisibleThreadListThreads(inScope === null ? threads : threads.filter(inScope), {
-    delegatedUnderParent,
-  });
-}
-
-/**
- * The held threads the server's older settled counts cover, to subtract from them. The counts are
- * per project, so under a category, whose pages read every project, they cover every visible
- * thread, not only the category's; subtracting only those would count the rest as unloaded even
- * once every page has loaded.
- */
-export function sidebarOlderSettledCountedThreads<T extends VisibleThreadListThread>(input: {
-  readonly threads: readonly T[];
-  readonly visibleThreads: readonly T[];
-  readonly inScope: ((thread: T) => boolean) | null;
-  /** Older settled pages read every project: no project scope applies. */
-  readonly pagesEveryProject: boolean;
-  readonly delegatedUnderParent: ReadonlySet<string>;
-}): readonly T[] {
-  return input.pagesEveryProject && input.inScope !== null
-    ? filterSidebarV2VisibleThreads(input.threads, null, input.delegatedUnderParent)
-    : input.visibleThreads;
-}
-
-/** Threads a scope hides that are blocked on the user, so a focus never buries them. */
-export function countSidebarThreadsNeedingUserOutsideScope<
-  T extends Pick<SidebarThreadSummary, "archivedAt" | "lineage"> & ThreadListStatusInput,
->(threads: readonly T[], inScope: ((thread: T) => boolean) | null): number {
-  if (inScope === null) return 0;
-  let count = 0;
-  for (const thread of threads) {
-    if (thread.archivedAt !== null || !isListedThreadLineage(thread.lineage) || inScope(thread))
-      continue;
-    const status = resolveThreadListStatus(thread);
-    if (status === "approval" || status === "input") count += 1;
-  }
-  return count;
 }
 
 export function buildBulkTitleRegenerationContextMenuItem(input: {

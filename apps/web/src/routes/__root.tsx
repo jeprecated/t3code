@@ -26,8 +26,6 @@ import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
 import { ThreadWorkspaceDialogHost } from "../components/chat/ThreadWorkspaceDialog";
 import { SnoozePromptHost } from "../components/SnoozePrompt";
 import { NewThreadPresetNameDialogHost } from "../components/NewThreadPresetNameDialog";
-import { SidebarViewDialogHost } from "../components/SidebarViewDialog";
-import { ThreadCategoryDialogHost } from "../components/ThreadCategoryDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
 import { DevReplayHost } from "../components/DevReplayHost";
@@ -215,8 +213,6 @@ function RootRouteBranch() {
       <CustomSnoozeDialogHost />
       <SnoozePromptHost />
       <NewThreadPresetNameDialogHost />
-      <SidebarViewDialogHost />
-      <ThreadCategoryDialogHost />
       <ThreadGroupDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />

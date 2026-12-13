@@ -100,7 +100,6 @@ import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
-import { CATEGORY_SWATCH_CLASS_BY_COLOR } from "../CategorySwatch";
 import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
@@ -711,7 +710,6 @@ type SidebarThreadRowProps = {
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
-  categoryColors: string;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
   variantAction: SidebarSweepAction;
@@ -835,27 +833,6 @@ const NO_INTENT_PREFETCH = {
   onPointerLeave: undefined,
   onPointerDown: undefined,
 } as const;
-
-/** `colors` is space-separated so the memoized row compares it by value. */
-function CategoryStripes(props: { colors: string; variant: "card" | "slim" }) {
-  if (props.colors.length === 0) return null;
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute left-px z-10 flex gap-px",
-        props.variant === "card" ? "inset-y-2.5" : "inset-y-2",
-      )}
-    >
-      {props.colors.split(" ").map((color) => (
-        <span
-          key={color}
-          className={cn("w-0.5 rounded-full", CATEGORY_SWATCH_CLASS_BY_COLOR.get(color))}
-        />
-      ))}
-    </span>
-  );
-}
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
@@ -1901,7 +1878,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            <CategoryStripes colors={props.categoryColors} variant="slim" />
             {inFolder ? null : (
               <span
                 className={cn(
@@ -2164,7 +2140,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           )}
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
-          <CategoryStripes colors={props.categoryColors} variant="card" />
           <div
             className={cn(
               "flex min-w-0 gap-1.5",
