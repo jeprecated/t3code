@@ -7,9 +7,9 @@ import {
   type ScopedProjectRef,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "./i18n/messages";
+import type { MessageResolver } from "./i18n/messages";
 
 import { deriveLogicalProjectKeyFromSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { nextProjectScriptId } from "./projectScripts";
@@ -65,7 +65,7 @@ export function setNewThreadPresetMachine(
 export function describeNewThreadPreset(
   preset: NewThreadPreset,
   pinnedLabel: string | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const optionValues = (preset.modelSelection.options ?? []).flatMap((option) =>
     typeof option.value === "string" ? [option.value] : [],
@@ -73,15 +73,15 @@ export function describeNewThreadPreset(
   if (preset.project === "none") {
     const where =
       preset.environmentId && pinnedLabel
-        ? resolve(msg("no project on {machine}", { machine: pinnedLabel }))
-        : resolve(msg("no project", { $context: "preset starts without a project" }));
+        ? resolve(msg`no project on ${{ machine: pinnedLabel }}`)
+        : resolve(msg({ context: "preset starts without a project" })`no project`);
     return [preset.modelSelection.model, ...optionValues, where].join(" · ");
   }
   const project =
     preset.project === "pinned"
       ? (pinnedLabel ?? resolve(msg("missing project")))
       : preset.environmentId && pinnedLabel
-        ? resolve(msg("current project on {machine}", { machine: pinnedLabel }))
+        ? resolve(msg`current project on ${{ machine: pinnedLabel }}`)
         : resolve(msg("current project"));
   const workspace =
     preset.envMode === "local"
@@ -94,7 +94,7 @@ export function describeNewThreadPreset(
   return [
     preset.modelSelection.model,
     ...optionValues,
-    resolve(msg("{project}, {workspace}", { project, workspace })),
+    resolve(msg`${{ project }}, ${{ workspace }}`),
   ].join(" · ");
 }
 

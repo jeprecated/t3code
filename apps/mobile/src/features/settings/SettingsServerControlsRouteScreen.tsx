@@ -476,10 +476,10 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   />
                   <SettingsSwitchRow
                     icon="folder.badge.plus"
-                    label={gt("Jujutsu workspaces")}
+                    label={gt`Jujutsu workspaces`}
                     subtitle={managedSubtitle(
                       "jujutsuWorkspaces",
-                      gt("Create worktrees with jj so they show up in jj too. Needs jj 0.46+."),
+                      gt`Create worktrees with jj so they show up in jj too. Needs jj 0.46+.`,
                     )}
                     value={uniform("jujutsuWorkspaces")}
                     disabled={disabledFor("jujutsuWorkspaces")}

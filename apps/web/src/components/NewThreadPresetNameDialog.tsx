@@ -114,7 +114,7 @@ function NewThreadPresetNameDialog({
                 id={`${id}-name`}
                 autoFocus
                 value={name}
-                placeholder={gt("Quick", { $context: "example preset name" })}
+                placeholder={gt({ context: "example preset name" })`Quick`}
                 onChange={(event) => setName(event.target.value)}
               />
               {replaces ? (
@@ -151,7 +151,7 @@ function NewThreadPresetNameDialog({
                 </Label>
                 <NewThreadPresetMachineSelect
                   id={`${id}-machine`}
-                  label={gt("Machine")}
+                  label={gt`Machine`}
                   value={machine}
                   onValueChange={setMachine}
                 />
@@ -163,7 +163,7 @@ function NewThreadPresetNameDialog({
               <T>Cancel</T>
             </Button>
             <Button type="submit" disabled={trimmed.length === 0}>
-              {replaces ? gt("Replace") : gt("Save")}
+              {replaces ? gt`Replace` : gt`Save`}
             </Button>
           </DialogFooter>
         </form>

@@ -1061,7 +1061,7 @@ export function PreviewView({
           firefoxTab ? (
             <SharedTooltipTrigger
               render={<Badge variant="outline" className="shrink-0" />}
-              label={gt("Your Firefox tab, shared through Porthole")}
+              label={gt`Your Firefox tab, shared through Porthole`}
             >
               <T>Firefox</T>
             </SharedTooltipTrigger>

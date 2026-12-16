@@ -26,9 +26,9 @@ export function NewThreadPresetMachineSelect({
   );
   const labelOf = (selected: string | null) =>
     selected === null || selected === ANY_MACHINE
-      ? gt("Any machine")
+      ? gt`Any machine`
       : (machines.find((machine) => machine.environmentId === selected)?.label ??
-        gt("Unknown machine"));
+        gt`Unknown machine`);
   return (
     <Select
       value={value ?? ANY_MACHINE}
@@ -40,7 +40,7 @@ export function NewThreadPresetMachineSelect({
         <SelectValue>{labelOf}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="end" alignItemWithTrigger={false}>
-        <SelectItem value={ANY_MACHINE}>{gt("Any machine")}</SelectItem>
+        <SelectItem value={ANY_MACHINE}>{gt`Any machine`}</SelectItem>
         {machines.map((machine) => (
           <SelectItem key={machine.environmentId} value={machine.environmentId}>
             {machine.label}

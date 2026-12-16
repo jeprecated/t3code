@@ -2,11 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentId, NewThreadPreset, ScopedProjectRef } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg, type Msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { m } from "../i18n/messages";
 import { resolveNewThreadPresetStart } from "../newThreadPresets";
 import { resolveThreadActionProjectRef } from "../lib/chatThreadActions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -43,8 +42,12 @@ export function createStartNewThreadPreset(input: {
 }) {
   const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = input.scratch;
 
-  const warn = (title: string, description: string) =>
-    toastManager.add(stackedThreadToast({ type: "warning", title, description }));
+  const warn = (title: string | Msg, description: string | Msg) =>
+    void getMessages().then((m) =>
+      toastManager.add(
+        stackedThreadToast({ type: "warning", title: m(title), description: m(description) }),
+      ),
+    );
 
   const resolveTarget = async (
     preset: NewThreadPreset,
@@ -81,11 +84,9 @@ export function createStartNewThreadPreset(input: {
         return { projectRef: start.projectRef, scratch: false };
       case "project-unavailable":
         warn(
-          m(msg("{preset}: project unavailable", { preset: preset.name })),
-          m(
-            msg(
-              "Its project was removed. Save the preset again from a draft in the project you want.",
-            ),
+          msg`${{ preset: preset.name }}: project unavailable`,
+          msg(
+            "Its project was removed. Save the preset again from a draft in the project you want.",
           ),
         );
         return null;
@@ -94,10 +95,10 @@ export function createStartNewThreadPreset(input: {
           (environment) => environment.environmentId === start.environmentId,
         )?.label;
         warn(
-          m(msg("{preset}: machine unavailable", { preset: preset.name })),
+          msg`${{ preset: preset.name }}: machine unavailable`,
           label
-            ? m(msg("{machine} is not connected, so the preset did not start.", { machine: label }))
-            : m(msg("Its machine is not connected, so the preset did not start.")),
+            ? msg`${{ machine: label }} is not connected, so the preset did not start.`
+            : msg("Its machine is not connected, so the preset did not start."),
         );
         return null;
       }
@@ -105,8 +106,8 @@ export function createStartNewThreadPreset(input: {
         const environmentId = scratchEnvironmentId(start.environmentId);
         if (environmentId === null) {
           warn(
-            m(msg("{preset}: machine unavailable", { preset: preset.name })),
-            m(msg("Its machine is not connected or cannot start threads without a project.")),
+            msg`${{ preset: preset.name }}: machine unavailable`,
+            msg("Its machine is not connected or cannot start threads without a project."),
           );
           return null;
         }
@@ -143,13 +144,8 @@ export function createStartNewThreadPreset(input: {
       ?.providers.find((entry) => entry.instanceId === preset.modelSelection.instanceId);
     if (!provider?.enabled) {
       warn(
-        m(msg("{preset}: model unavailable", { preset: preset.name })),
-        m(
-          msg(
-            "This machine has no enabled provider {provider}, so the draft keeps its usual model.",
-            { provider: `"${preset.modelSelection.instanceId}"` },
-          ),
-        ),
+        msg`${{ preset: preset.name }}: model unavailable`,
+        msg`This machine has no enabled provider ${{ provider: `"${preset.modelSelection.instanceId}"` }}, so the draft keeps its usual model.`,
       );
       return;
     }

@@ -10,7 +10,6 @@ import {
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { previewEnvironment } from "~/state/preview";
 import { useEnvironmentQuery } from "~/state/query";
@@ -52,9 +51,9 @@ export function useFirefoxTabs(threadRef: ScopedThreadRef): FirefoxTabs {
       if (!isAtomCommandInterrupted(result)) {
         toastManager.add({
           type: "error",
-          title: gt("Unable to open the Firefox tab"),
+          title: gt`Unable to open the Firefox tab`,
           description:
-            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+            thrownErrorMessage(squashAtomCommandFailure(result), resolve) ?? gt`An error occurred.`,
         });
       }
       query.refresh();

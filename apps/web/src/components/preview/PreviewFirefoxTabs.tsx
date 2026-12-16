@@ -30,7 +30,7 @@ export function PreviewFirefoxTabs({ threadRef, listing, onRefresh, onAttach }: 
           variant="ghost-muted"
           size="icon-xs"
           type="button"
-          aria-label={gt("Refresh Firefox tabs")}
+          aria-label={gt`Refresh Firefox tabs`}
           onClick={onRefresh}
         >
           <RefreshCw />
@@ -48,7 +48,7 @@ export function PreviewFirefoxTabs({ threadRef, listing, onRefresh, onAttach }: 
       </div>
       {!listing.connected ? (
         <p className="px-1 text-xs text-muted-foreground">
-          {listing.statusMessage ?? gt("Porthole is not connected to Firefox.")}
+          {listing.statusMessage ?? gt`Porthole is not connected to Firefox.`}
         </p>
       ) : listing.sharedWindows === 0 ? (
         <p className="px-1 text-xs text-muted-foreground">

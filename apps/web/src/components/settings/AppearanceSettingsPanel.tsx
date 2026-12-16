@@ -96,10 +96,10 @@ const FLOATING_TERMINAL_BORDER_WIDTHS = Array.from(
   (_, index) => MIN_FLOATING_TERMINAL_BORDER_WIDTH + index,
 );
 
-const FLOATING_TERMINAL_BORDER_COLOR_LABELS: Record<FloatingTerminalBorderColor, string> = {
-  subtle: msg("Subtle", { $context: "border color" }),
-  accent: msg("Accent", { $context: "border color" }),
-  text: msg("Text", { $context: "border color, matches text" }),
+const FLOATING_TERMINAL_BORDER_COLOR_LABELS: Record<FloatingTerminalBorderColor, string | Msg> = {
+  subtle: msg({ context: "border color" })`Subtle`,
+  accent: msg({ context: "border color" })`Accent`,
+  text: msg({ context: "border color, matches text" })`Text`,
 };
 
 const EFFORT_DISPLAY_LABELS: Record<EffortDisplay, string | Msg> = {
@@ -358,14 +358,14 @@ export function AppearanceSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("floating-terminal-border")}
-          description={gt("Set the frame around the terminal when it floats over the workspace.")}
+          description={gt`Set the frame around the terminal when it floats over the workspace.`}
           resetAction={
             settings.floatingTerminalBorderWidth !==
               DEFAULT_UNIFIED_SETTINGS.floatingTerminalBorderWidth ||
             settings.floatingTerminalBorderColor !==
               DEFAULT_UNIFIED_SETTINGS.floatingTerminalBorderColor ? (
               <SettingResetButton
-                ariaLabel={gt("Reset floating terminal border to default")}
+                ariaLabel={gt`Reset floating terminal border to default`}
                 onClick={() =>
                   updateSettings({
                     floatingTerminalBorderWidth:
@@ -395,16 +395,16 @@ export function AppearanceSettingsPanel() {
                 <SelectTrigger
                   size="sm"
                   className="w-full min-w-0"
-                  aria-label={gt("Floating terminal border width")}
+                  aria-label={gt`Floating terminal border width`}
                 >
                   <SelectValue>
-                    {gt("{width} px", { width: settings.floatingTerminalBorderWidth })}
+                    {gt`${{ width: settings.floatingTerminalBorderWidth }} px`}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
                   {FLOATING_TERMINAL_BORDER_WIDTHS.map((width) => (
                     <SelectItem key={width} value={String(width)}>
-                      {width === 0 ? gt("No border") : gt("{width} px", { width })}
+                      {width === 0 ? gt`No border` : gt`${{ width }} px`}
                     </SelectItem>
                   ))}
                 </SelectPopup>
@@ -419,7 +419,7 @@ export function AppearanceSettingsPanel() {
                 <SelectTrigger
                   size="sm"
                   className="w-full min-w-0"
-                  aria-label={gt("Floating terminal border color")}
+                  aria-label={gt`Floating terminal border color`}
                 >
                   <SelectValue>
                     {m(FLOATING_TERMINAL_BORDER_COLOR_LABELS[settings.floatingTerminalBorderColor])}
@@ -430,7 +430,7 @@ export function AppearanceSettingsPanel() {
                     {m(FLOATING_TERMINAL_BORDER_COLOR_LABELS.subtle)}
                   </SelectItem>
                   <SelectItem value="accent">
-                    {gt("Accent (default)", { $context: "border color" })}
+                    {gt({ context: "border color" })`Accent (default)`}
                   </SelectItem>
                   <SelectItem value="text">
                     {m(FLOATING_TERMINAL_BORDER_COLOR_LABELS.text)}

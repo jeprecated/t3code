@@ -615,7 +615,7 @@ export function commandLabel(command: KeybindingCommand, resolve: MessageResolve
   }
   const presetId = newThreadPresetIdFromCommand(raw);
   if (presetId !== null) {
-    return resolve(msg("New Thread Preset: {name}", { name: titleCaseCommandSegment(presetId) }));
+    return resolve(msg`New Thread Preset: ${{ name: titleCaseCommandSegment(presetId) }}`);
   }
   return raw.split(".").map(titleCaseCommandSegment).join(": ");
 }

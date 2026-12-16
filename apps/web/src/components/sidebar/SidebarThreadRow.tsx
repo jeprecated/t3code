@@ -1018,7 +1018,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                       : hasRunningBackgroundCommand(thread.pendingBackgroundTasks)
                         ? {
-                            label: gt("Running"),
+                            label: gt`Running`,
                             icon: "command" as const,
                             className: "text-muted-foreground",
                           }

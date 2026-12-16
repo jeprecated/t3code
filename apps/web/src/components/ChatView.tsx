@@ -3784,12 +3784,7 @@ export default function ChatView(props: ChatViewProps) {
       projectLabel: activeProjectIsScratch
         ? null
         : environmentLabel
-          ? m(
-              msg("{project} on {machine}", {
-                project: activeProject.title,
-                machine: environmentLabel,
-              }),
-            )
+          ? messages(msg`${{ project: activeProject.title }} on ${{ machine: environmentLabel }}`)
           : activeProject.title,
       environmentId: activeProject.environmentId,
     });
@@ -3816,13 +3811,11 @@ export default function ChatView(props: ChatViewProps) {
     const saved = presets.find((preset) => preset.name.toLowerCase() === name.toLowerCase());
     toastManager.add({
       type: "success",
-      title: m(msg("Saved preset “{name}”", { name })),
+      title: messages(msg`Saved preset “${{ name }}”`),
       ...(saved
         ? {
-            description: m(
-              msg("Bind {command} in Settings → Keybindings to start it from the keyboard.", {
-                command: commandForNewThreadPreset(saved.id),
-              }),
+            description: messages(
+              msg`Bind ${{ command: commandForNewThreadPreset(saved.id) }} in Settings → Keybindings to start it from the keyboard.`,
             ),
           }
         : {}),

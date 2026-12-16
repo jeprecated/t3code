@@ -11,7 +11,7 @@ import {
   useDelegatedUnderParent,
   useProjects,
   useServerConfigs,
-  useThreadShells,
+  useVisibleThreadShells,
 } from "~/state/entities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "~/state/olderSettledShelf";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -35,7 +35,7 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
   const [includeSettled, setIncludeSettled] = useState(false);
   const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
   const [now] = useState(() => new Date().toISOString());
-  const threads = useThreadShells();
+  const threads = useVisibleThreadShells();
   const serverConfigs = useServerConfigs();
   // Mounts every older settled thread, which shells leave out, into the shells while settled
   // threads show, so the ranking below sees every thread.
@@ -106,26 +106,26 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
     query.trim().length > 0
       ? includeSettled
         ? olderSettled.loading
-          ? gt("Loading older threads…")
-          : gt("No matching threads.")
-        : gt("No matching active threads. Press Tab to include settled threads.")
+          ? gt`Loading older threads…`
+          : gt`No matching threads.`
+        : gt`No matching active threads. Press Tab to include settled threads.`
       : includeSettled
-        ? gt("No threads.")
-        : gt("No active threads. Press Tab to include settled threads.");
+        ? gt`No threads.`
+        : gt`No active threads. Press Tab to include settled threads.`;
 
   return (
     <CommandPaletteContent
-      aria-label={gt("Switch thread")}
+      aria-label={gt`Switch thread`}
       autoHighlight="always"
-      footerActionLabel={gt("Open thread")}
+      footerActionLabel={gt`Open thread`}
       footerTrailing={
         <KbdGroup>
           <Kbd>Tab</Kbd>
-          <span>{includeSettled ? gt("Hide settled") : gt("Show settled")}</span>
+          <span>{includeSettled ? gt`Hide settled` : gt`Show settled`}</span>
         </KbdGroup>
       }
       inputProps={{
-        placeholder: includeSettled ? gt("Search all threads…") : gt("Search active threads…"),
+        placeholder: includeSettled ? gt`Search all threads…` : gt`Search active threads…`,
         onKeyDown: (event) => {
           if (
             event.key !== "Tab" ||
@@ -160,7 +160,7 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
             ? [
                 {
                   value: "threads",
-                  label: includeSettled ? gt("All threads") : gt("Active threads"),
+                  label: includeSettled ? gt`All threads` : gt`Active threads`,
                   items,
                 },
               ]

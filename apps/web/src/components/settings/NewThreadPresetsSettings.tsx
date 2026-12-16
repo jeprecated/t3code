@@ -35,22 +35,18 @@ export function NewThreadPresetsSettings() {
         candidate.environmentId === preset.environmentId && candidate.id === preset.projectId,
     );
     if (!project) return null;
-    return machine
-      ? gt("{project} on {machine}", { project: project.title, machine })
-      : project.title;
+    return machine ? gt`${{ project: project.title }} on ${{ machine }}` : project.title;
   };
   const save = (next: ReadonlyArray<NewThreadPreset>) =>
     updateSettings({ newThreadPresets: [...next] });
 
   return (
-    <SettingsSection id="new-thread-presets" title={gt("New thread presets")}>
+    <SettingsSection id="new-thread-presets" title={gt`New thread presets`}>
       {presets.length === 0 ? (
         <SettingsRow
           serverScoped
-          title={gt("No presets yet")}
-          description={gt(
-            "Set up a new thread's model, effort, project, and workspace, then run “Save draft as new-thread preset…” from the command palette.",
-          )}
+          title={gt`No presets yet`}
+          description={gt`Set up a new thread's model, effort, project, and workspace, then run “Save draft as new-thread preset…” from the command palette.`}
         />
       ) : (
         presets.map((preset) => (
@@ -69,7 +65,7 @@ export function NewThreadPresetsSettings() {
               <div className="flex items-center gap-1.5">
                 {preset.project === "pinned" ? null : (
                   <NewThreadPresetMachineSelect
-                    label={gt("Machine for preset {name}", { name: preset.name })}
+                    label={gt`Machine for preset ${{ name: preset.name }}`}
                     value={preset.environmentId}
                     onValueChange={(environmentId) =>
                       save(
@@ -103,7 +99,7 @@ export function NewThreadPresetsSettings() {
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={gt("Delete preset {name}", { name: preset.name })}
+                        aria-label={gt`Delete preset ${{ name: preset.name }}`}
                         onClick={() =>
                           save(presets.filter((candidate) => candidate.id !== preset.id))
                         }
@@ -152,7 +148,7 @@ function PresetNameInput({
     <div className="w-40">
       <Input
         size="sm"
-        aria-label={gt("Rename preset {name}", { name: preset.name })}
+        aria-label={gt`Rename preset ${{ name: preset.name }}`}
         value={name}
         onChange={(event) => setName(event.target.value)}
         onBlur={commit}

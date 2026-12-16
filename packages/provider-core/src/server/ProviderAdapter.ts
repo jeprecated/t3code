@@ -967,7 +967,7 @@ export interface ProviderAdapterV2SessionRuntime {
   readonly streamBackgroundTaskOutput?: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly taskId: string;
-  }) => Stream.Stream<string, ProviderAdapterV2Error>;
+  }) => Stream.Stream<string, ProviderAdapterError>;
   /**
    * Set when an awaited task holds the provider turn open, so the run stays active and the
    * thread cannot leave Working. Marks with `needsUserAction` are then refused.

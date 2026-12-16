@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { create } from "zustand";
 import { ClockIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages } from "gt-react";
 import type { EnvironmentId, ThreadSnoozePresetKeybindingCommand } from "@t3tools/contracts";
 import type { SnoozePresetSetting, TimestampFormat } from "@t3tools/contracts/settings";
 import { parseTypedSnooze } from "@t3tools/client-runtime/state/thread-settled";
@@ -36,12 +36,17 @@ export function snoozePresetForCommand(command: string): SnoozePresetSetting | n
 /** Nearest whole unit, unlike the sidebar's rounded-up countdown: "in 25 h", not "in 2d". */
 function timeFromNow(snoozedUntil: string, now: Date, resolve: MessageResolver): string {
   const minutes = Math.max(1, Math.round((Date.parse(snoozedUntil) - now.getTime()) / 60_000));
-  if (minutes < 90) return resolve(msg("in {count} min", { count: minutes }));
-  if (minutes < 48 * 60) return resolve(msg("in {count} h", { count: Math.round(minutes / 60) }));
+  if (minutes < 90) return resolve(msg`in ${{ count: minutes }} min`);
+  if (minutes < 48 * 60) return resolve(msg`in ${{ count: Math.round(minutes / 60) }} h`);
+  const days = Math.round(minutes / (24 * 60));
   return resolve(
-    msg("{count, plural, one {in {count} day} other {in {count} days}}", {
-      count: Math.round(minutes / (24 * 60)),
-    }),
+    msg`${plural(
+      { count: days },
+      {
+        one: part`in ${{ count: days }} day`,
+        other: part`in ${{ count: days }} days`,
+      },
+    )}`,
   );
 }
 
@@ -60,12 +65,12 @@ function snoozeWakeDescription(
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
   const dayDelta = Math.floor((wake.getTime() - startOfToday.getTime()) / DAY_MS);
-  if (dayDelta === 0) return resolve(msg("Until {time}", { time }));
-  if (dayDelta === 1) return resolve(msg("Until tomorrow {time}", { time }));
+  if (dayDelta === 0) return resolve(msg`Until ${{ time }}`);
+  if (dayDelta === 1) return resolve(msg`Until tomorrow ${{ time }}`);
   const weekday = wake.toLocaleDateString(undefined, { weekday: "short" });
-  if (dayDelta < 7) return resolve(msg("Until {weekday} {time}", { weekday, time }));
+  if (dayDelta < 7) return resolve(msg`Until ${{ weekday }} ${{ time }}`);
   const date = wake.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  return resolve(msg("Until {date}, {time}", { date, time }));
+  return resolve(msg`Until ${{ date }}, ${{ time }}`);
 }
 
 type SnoozeChoice = { readonly snoozedUntil: string };
@@ -121,7 +126,7 @@ export function SnoozePromptHost() {
 
 const CUSTOM_CHOICE = {
   id: "custom",
-  label: msg("Custom…", { $context: "custom snooze time" }),
+  label: msg({ context: "custom snooze time" })`Custom…`,
   whenLabel: msg("Pick a time"),
 } as const;
 
@@ -196,7 +201,7 @@ function SnoozePrompt(props: {
 
   return (
     <CommandDialogPopup
-      aria-label={gt("Snooze thread")}
+      aria-label={gt`Snooze thread`}
       className="max-w-md overflow-hidden"
       finalFocus={() => {
         if (props.returnFocus instanceof HTMLElement && props.returnFocus.isConnected) {
@@ -213,7 +218,7 @@ function SnoozePrompt(props: {
           autoComplete="off"
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           data-testid="snooze-prompt"
-          placeholder={gt("Snooze until… {examples}", { examples: TYPED_SNOOZE_EXAMPLES })}
+          placeholder={gt`Snooze until… ${{ examples: TYPED_SNOOZE_EXAMPLES }}`}
           spellCheck={false}
           value={text}
           onChange={(event) => {
@@ -260,9 +265,9 @@ function SnoozePrompt(props: {
         ) : (
           <p className="text-muted-foreground text-sm">
             <span className="font-medium text-destructive-foreground">
-              {typed?._tag === "Past" ? gt("That time has passed.") : gt("Not sure when that is.")}
+              {typed?._tag === "Past" ? gt`That time has passed.` : gt`Not sure when that is.`}
             </span>{" "}
-            {gt("Try {examples}.", { examples: TYPED_SNOOZE_HINT })}
+            {gt`Try ${{ examples: TYPED_SNOOZE_HINT }}.`}
           </p>
         )}
       </div>

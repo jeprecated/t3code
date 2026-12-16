@@ -539,7 +539,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.floatingTerminalBorderWidth !==
       DEFAULT_UNIFIED_SETTINGS.floatingTerminalBorderWidth ||
     settings.floatingTerminalBorderColor !== DEFAULT_UNIFIED_SETTINGS.floatingTerminalBorderColor
-      ? [gt("Floating terminal border")]
+      ? [gt`Floating terminal border`]
       : []),
     ...(settings.effortDisplay !== DEFAULT_UNIFIED_SETTINGS.effortDisplay
       ? [gt`Effort display`]
