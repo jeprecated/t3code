@@ -1119,6 +1119,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
   },
   {
+    id: "thread-grouping-instructions",
+    title: msg("Thread grouping instructions"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("auto group thread groups classify organize host repo project instructions")],
+  },
+  {
     id: "app-version",
     title: msg("Version"),
     to: "/settings/about",
