@@ -940,6 +940,14 @@ export function GroupPopoutSidebar(props: {
     });
   });
 
+  const handleThreadFileDrop = useStableCallback((threadRef: ScopedThreadRef, files: File[]) => {
+    useSidebarPendingFileDropStore.getState().queuePendingFileDrop({
+      target: threadRef,
+      files,
+    });
+    selectThread(threadRef);
+  });
+
   const handleDraftFileDrop = useStableCallback((draftId: DraftId, files: File[]) => {
     const session = useComposerDraftStore.getState().getDraftSession(draftId);
     if (!session) return;
@@ -1941,6 +1949,7 @@ export function GroupPopoutSidebar(props: {
         onUnsnooze={attemptUnsnooze}
         onUnpin={attemptUnpin}
         onAcknowledgeWoke={acknowledgeWoke}
+        onFileDropThreads={handleThreadFileDrop}
       />
     );
   };

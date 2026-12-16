@@ -58,9 +58,10 @@ import {
   type Project,
   resolveEnvironmentMachineKind,
   type ScopedProjectRef,
+  type ThreadGroup,
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { RouterContextProvider, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
@@ -114,6 +115,7 @@ import { useActiveCopyReferenceTarget } from "../hooks/useActiveCopyReferenceTar
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { copyActiveReference, resolveActiveReferenceCopyTarget } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -149,6 +151,7 @@ import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
+  useConnectedEnvironmentIds,
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -190,6 +193,7 @@ import {
   dispatchCommandPalette,
   getCommandPaletteReturnFocus,
   useCommandPaletteMount,
+  useCommandPaletteOwnerWindow,
   useCommandPalettePopupMount,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
@@ -314,11 +318,25 @@ import { readIssueListPreferences } from "~/components/issue/issueListPreference
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
+import {
+  canCreateGroupedThreadInEnvironment,
+  resolveGroupNewThreadProjectRef,
+  resolveGroupScratchEnvironmentId,
+} from "../threadPopoutActions";
+import {
+  useThreadPopoutStore,
+  type GroupThreadPopout,
+  type ThreadPopout,
+} from "../threadPopoutStore";
+import { DialogWindow } from "./DialogWindow";
+import { ThreadGroupIcon } from "./ProjectFavicon";
+import { createPopoutRouter } from "./ThreadPopoutHost";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const NEW_THREAD_IN_GROUP = "projects";
+const NEW_THREAD_IN_GROUP_PICKER = "popout-groups";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
 const NEW_THREAD_PRESET_GROUP = "presets";
 
@@ -342,6 +360,17 @@ function openIntentView(
       return {
         addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: NEW_THREAD_PRESET_GROUP, label: resolve(msg("Presets")), items: [] }],
+      };
+    case "new-thread-in-group":
+      return {
+        addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
+        groups: [
+          {
+            value: NEW_THREAD_IN_GROUP_PICKER,
+            label: resolve(msg("Thread groups")),
+            items: [],
+          },
+        ],
       };
     case "change-theme":
       return {
@@ -367,6 +396,7 @@ function isRunningCustomFrontend(): boolean {
 export function CommandPalette({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
   const state = useCommandPaletteStore();
+  const paletteOwnerWindow = useCommandPaletteOwnerWindow();
   const setOpen = (open: boolean) => dispatchCommandPalette({ _tag: "SetOpen", open });
   const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
     dispatchCommandPalette({ _tag: "OpenChildSearch", mode, context });
@@ -394,17 +424,23 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           setOpen(open);
         }}
       >
-        <div className="contents" inert={state.open}>
+        <div className="contents" inert={state.open && paletteOwnerWindow === window}>
           {children}
         </div>
-        <CommandPaletteDialog
-          mode={state.mode}
-          session={state.session}
-          openIntent={state.openIntent}
-          setOpen={setOpen}
-          openChildSearch={openChildSearch}
-          initialContext={state.restoredSearch}
-        />
+        <DialogWindow
+          open={state.open}
+          reopenKey={state.session}
+          onWindowClosed={() => setOpen(false)}
+        >
+          <CommandPaletteDialog
+            mode={state.mode}
+            session={state.session}
+            openIntent={state.openIntent}
+            setOpen={setOpen}
+            openChildSearch={openChildSearch}
+            initialContext={state.restoredSearch}
+          />
+        </DialogWindow>
       </CommandDialog>
     </ComposerHandleContext>
   );
@@ -413,6 +449,22 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 function CommandPalettePopupMountMarker() {
   useCommandPalettePopupMount();
   return null;
+}
+
+function PopoutPaletteRouterProvider(props: {
+  readonly popout: ThreadPopout;
+  readonly children: ReactNode;
+}) {
+  const baseRouter = useRouter();
+  const [popoutRouter] = useState(() =>
+    createPopoutRouter(
+      baseRouter,
+      props.popout.kind === "group"
+        ? { kind: "group", popoutKey: props.popout.key }
+        : { kind: "thread", threadRef: props.popout.threadRef },
+    ),
+  );
+  return <RouterContextProvider router={popoutRouter}>{props.children}</RouterContextProvider>;
 }
 
 function CommandPaletteDialog(props: {
@@ -427,7 +479,34 @@ function CommandPaletteDialog(props: {
   readonly initialContext: CommandPaletteReturnContext | undefined;
 }) {
   const gt = useGT();
+  const ownerWindow = useOwnerWindow();
+  const popout = useThreadPopoutStore((state) =>
+    ownerWindow === window
+      ? undefined
+      : state.popouts.find((entry) => entry.window === ownerWindow),
+  );
   const composerHandleRef = useComposerHandleContext();
+
+  const body = (
+    <>
+      <CommandPalettePopupMountMarker />
+      {props.mode === "files" ? (
+        <ProjectFilePicker setOpen={props.setOpen} />
+      ) : props.mode === "content" ? (
+        <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+      ) : props.mode === "threads" ? (
+        <ThreadSwitcher setOpen={props.setOpen} />
+      ) : (
+        <OpenCommandPaletteDialog
+          key={props.session}
+          openIntent={props.openIntent}
+          setOpen={props.setOpen}
+          openChildSearch={props.openChildSearch}
+          initialContext={props.initialContext}
+        />
+      )}
+    </>
+  );
 
   return (
     <CommandDialogPopup
@@ -445,9 +524,20 @@ function CommandPaletteDialog(props: {
       data-palette-mode={props.mode}
       data-testid="command-palette"
       finalFocus={() => {
-        if (restoreWorkspaceFocusFromPalette()) return false;
-        const returnFocus = getCommandPaletteReturnFocus();
+        if (restoreWorkspaceFocusFromPalette(ownerWindow.document)) return false;
+        const returnFocus = getCommandPaletteReturnFocus(ownerWindow);
         if (returnFocus === false) return false;
+        if (ownerWindow !== window) {
+          if (ownerWindow.document.querySelector("[data-app-modal]")) return returnFocus;
+          const popoutComposer = ownerWindow.document.querySelector<HTMLElement>(
+            '[data-testid="composer-editor"]',
+          );
+          if (popoutComposer) {
+            popoutComposer.focus();
+            return false;
+          }
+          return returnFocus;
+        }
         const composer = composerHandleRef?.current;
         // Behind the Settings modal the composer is inert and cannot take focus.
         if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
@@ -458,21 +548,12 @@ function CommandPaletteDialog(props: {
         props.setOpen(false);
       }}
     >
-      <CommandPalettePopupMountMarker />
-      {props.mode === "files" ? (
-        <ProjectFilePicker setOpen={props.setOpen} />
-      ) : props.mode === "content" ? (
-        <ProjectContentSearchDialog onOpenChange={props.setOpen} />
-      ) : props.mode === "threads" ? (
-        <ThreadSwitcher setOpen={props.setOpen} />
+      {popout ? (
+        <PopoutPaletteRouterProvider key={popout.key} popout={popout}>
+          {body}
+        </PopoutPaletteRouterProvider>
       ) : (
-        <OpenCommandPaletteDialog
-          key={props.session}
-          openIntent={props.openIntent}
-          setOpen={props.setOpen}
-          openChildSearch={props.openChildSearch}
-          initialContext={props.initialContext}
-        />
+        body
       )}
     </CommandDialogPopup>
   );
@@ -491,13 +572,33 @@ function OpenCommandPaletteDialog(props: {
   const messages = useMessages();
   const router = useRouter();
   const navigate = useNavigate();
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const ownerWindow = useOwnerWindow();
+  const inPopout = ownerWindow !== window;
+  const rawPathname = useLocation({ select: (location) => location.pathname });
+  const pathname = inPopout ? "" : rawPathname;
+  const activeGroupPopout = useThreadPopoutStore((state) => {
+    const intent = props.openIntent;
+    if (intent?.kind === "new-thread-in-group") {
+      return state.popouts.find(
+        (entry): entry is GroupThreadPopout =>
+          entry.kind === "group" && entry.key === intent.popoutKey,
+      );
+    }
+    return inPopout
+      ? state.popouts.find(
+          (entry): entry is GroupThreadPopout =>
+            entry.kind === "group" && entry.window === ownerWindow,
+        )
+      : undefined;
+  });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
+  const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const setEnvironmentPinned = useSetEnvironmentPinned();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
   );
+  const popoutGroups = activeGroupPopout?.groups ?? [];
   // Keyed by palette session: the intent and restored search only seed this
   // mount, and closing must not change what the closing palette shows.
   const [initialSearch] = useState(() => {
@@ -1123,8 +1224,13 @@ function OpenCommandPaletteDialog(props: {
         currentProjectId === null
           ? undefined
           : projectPickerEntries.find((entry) => entry.isPreferred);
-      const projectItems = buildNewThreadInProjectItems({
-        projects: pickerProjects.filter((project) => !isScratch(project)),
+      const rawProjectItems = buildNewThreadInProjectItems({
+        projects: pickerProjects.filter(
+          (project) =>
+            !isScratch(project) &&
+            (popoutGroups.length === 0 ||
+              canCreateGroupedThreadInEnvironment(project.environmentId, connectedEnvironmentIds)),
+        ),
         currentProjectKey: currentEntry
           ? `${currentEntry.targetProject.environmentId}:${currentEntry.targetProject.id}`
           : null,
@@ -1141,13 +1247,26 @@ function OpenCommandPaletteDialog(props: {
                 member.id === contextualProjectRef.projectId &&
                 isPickableProjectMember(member),
             );
-          await handleNewThread(
-            contextualProjectIsEligible
-              ? contextualProjectRef
-              : scopeProjectRef(project.environmentId, project.id),
-          );
+          const targetProjectRef = contextualProjectIsEligible
+            ? contextualProjectRef
+            : scopeProjectRef(project.environmentId, project.id);
+          if (popoutGroups.length === 1) {
+            await handleNewThread(targetProjectRef, { group: popoutGroups[0]! });
+            return;
+          }
+          if (popoutGroups.length > 1) {
+            pushPopoutGroupPicker((chosenGroup) =>
+              handleNewThread(targetProjectRef, { group: chosenGroup }).then(() => undefined),
+            );
+            return;
+          }
+          await handleNewThread(targetProjectRef);
         },
       });
+      const projectItems =
+        popoutGroups.length > 1
+          ? rawProjectItems.map((item) => ({ ...item, keepOpen: true }))
+          : rawProjectItems;
       if (scratchTargetEnvironmentId === null) return projectItems;
 
       const noProjectIndex = newThreadNoProjectIndex(
@@ -1169,7 +1288,20 @@ function OpenCommandPaletteDialog(props: {
           title: gt`No project`,
           icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
           shortcutCommand: "chat.newWithoutProject" as const,
-          run: () => startScratchThread(scratchTargetEnvironmentId),
+          keepOpen: popoutGroups.length > 1,
+          run: async () => {
+            if (popoutGroups.length === 1) {
+              await startNewThreadInPopoutGroup(popoutGroups[0]!, "scratch");
+              return;
+            }
+            if (popoutGroups.length > 1) {
+              pushPopoutGroupPicker((chosenGroup) =>
+                startNewThreadInPopoutGroup(chosenGroup, "scratch"),
+              );
+              return;
+            }
+            await startScratchThread(scratchTargetEnvironmentId);
+          },
         },
         ...projectItems.slice(noProjectIndex),
       ];
@@ -1186,6 +1318,17 @@ function OpenCommandPaletteDialog(props: {
   const projectThreadItems = openingOrderThreadItems.map(
     (item) => projectJumpItems.get(item.value) ?? item,
   );
+  const runNewThreadPresetInPalette = async (preset: (typeof newThreadPresets)[number]) => {
+    if (popoutGroups.length === 1) {
+      await startNewThreadPreset(preset, { group: popoutGroups[0]! });
+      return;
+    }
+    if (popoutGroups.length > 1) {
+      pushPopoutGroupPicker((chosenGroup) => startNewThreadPreset(preset, { group: chosenGroup }));
+      return;
+    }
+    await startNewThreadPreset(preset);
+  };
   const newThreadPresetItems = newThreadPresets.map((preset) => ({
     kind: "action" as const,
     value: `new-thread-preset:${preset.id}`,
@@ -1193,7 +1336,8 @@ function OpenCommandPaletteDialog(props: {
     title: preset.name,
     icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
     shortcutCommand: commandForNewThreadPreset(preset.id),
-    run: () => startNewThreadPreset(preset),
+    ...(popoutGroups.length > 1 ? { keepOpen: true } : {}),
+    run: () => runNewThreadPresetInPalette(preset),
   }));
   // Presets lead "New thread in…", since each picks its project itself.
   const newThreadInGroups = [
@@ -1236,6 +1380,115 @@ function OpenCommandPaletteDialog(props: {
     highlightClearedRef.current = true;
     setHighlightedItemValue(null);
   });
+
+  const startNewThreadInPopoutGroup = async (
+    group: ThreadGroup,
+    mode: "project" | "scratch",
+    explicitProjectRef?: ScopedProjectRef,
+  ) => {
+    if (mode === "scratch") {
+      const envId = resolveGroupScratchEnvironmentId({
+        groupId: group.id,
+        activeEnvironmentId:
+          activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null,
+        members: threads,
+        connectedEnvironmentIds,
+        scratchWorkspaceRootFor,
+        preferredEnvironmentId: scratchTargetEnvironmentId,
+      });
+      if (envId !== null) {
+        await startScratchThread(envId, { group });
+      }
+      return;
+    }
+    if (explicitProjectRef) {
+      await handleNewThread(explicitProjectRef, { group });
+      return;
+    }
+    const projectRef = resolveGroupNewThreadProjectRef({
+      groupId: group.id,
+      activeThread,
+      activeDraft: activeDraftThread,
+      members: threads,
+      connectedEnvironmentIds,
+    });
+    if (projectRef !== null) {
+      await handleNewThread(projectRef, { group });
+      return;
+    }
+    const eligibleProjectItems = buildNewThreadInProjectItems({
+      projects: pickerProjects.filter(
+        (project) =>
+          !isScratchProject(project, scratchWorkspaceRootFor(project.environmentId)) &&
+          canCreateGroupedThreadInEnvironment(project.environmentId, connectedEnvironmentIds),
+      ),
+      currentProjectKey: null,
+      projectGroupByTargetKey,
+      locationByEnvironmentId: projectEnvironmentLocationById,
+      pin: projectPin,
+      runProject: async (project) => {
+        await handleNewThread(scopeProjectRef(project.environmentId, project.id), { group });
+      },
+    });
+    pushPaletteView({
+      addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "popout-group-projects",
+          label: gt`Projects`,
+          items: eligibleProjectItems.length > 0 ? eligibleProjectItems : [addProjectAction],
+        },
+      ],
+    });
+  };
+  const buildPopoutGroupPickerItems = (
+    onPick: (group: ThreadGroup) => Promise<void>,
+    options?: { readonly keepOpenFor?: (group: ThreadGroup) => boolean },
+  ): CommandPaletteActionItem[] => {
+    const activeGroupId = activeThread?.group?.id ?? activeDraftThread?.group?.id ?? null;
+    const orderedGroups = [...popoutGroups].toSorted((left, right) => {
+      if (left.id === activeGroupId) return -1;
+      if (right.id === activeGroupId) return 1;
+      return 0;
+    });
+    return orderedGroups.map((group) => {
+      const liveGroup =
+        threads.find((thread) => thread.group?.id === group.id && thread.group.icon)?.group ??
+        threads.find((thread) => thread.group?.id === group.id)?.group ??
+        group;
+      const memberCount = threads.filter((thread) => thread.group?.id === group.id).length;
+      const keepOpen = options?.keepOpenFor?.(liveGroup) ?? false;
+      return {
+        kind: "action",
+        value: `popout-group:${liveGroup.id}`,
+        searchTerms: [liveGroup.name, "group"],
+        title: liveGroup.name,
+        ...(memberCount > 0 ? { description: String(memberCount) } : {}),
+        ...(keepOpen ? { keepOpen: true } : {}),
+        icon: liveGroup.icon ? (
+          <ThreadGroupIcon icon={liveGroup.icon} className={ITEM_ICON_CLASS} />
+        ) : (
+          <FolderIcon className={ITEM_ICON_CLASS} />
+        ),
+        run: () => onPick(liveGroup),
+      };
+    });
+  };
+  const pushPopoutGroupPicker = (
+    onPick: (group: ThreadGroup) => Promise<void>,
+    options?: { readonly keepOpenFor?: (group: ThreadGroup) => boolean },
+  ) => {
+    pushPaletteView({
+      addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "popout-group-choice",
+          label: gt`Thread groups`,
+          items: buildPopoutGroupPickerItems(onPick, options),
+        },
+      ],
+    });
+  };
 
   const popView = useStableCallback((): void => {
     viewGeneration.current += 1;
@@ -1626,7 +1879,37 @@ function OpenCommandPaletteDialog(props: {
         searchTitle: gt`New thread in ${{ project: activeProjectTitle }}`,
         icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
         shortcutCommand: "chat.newLocal",
+        keepOpen:
+          popoutGroups.length > 1 ||
+          (popoutGroups.length === 1 &&
+            resolveGroupNewThreadProjectRef({
+              groupId: popoutGroups[0]!.id,
+              activeThread,
+              activeDraft: activeDraftThread,
+              members: threads,
+              connectedEnvironmentIds,
+            }) === null),
         run: async () => {
+          if (popoutGroups.length === 1) {
+            await startNewThreadInPopoutGroup(popoutGroups[0]!, "project");
+            return;
+          }
+          if (popoutGroups.length > 1) {
+            pushPopoutGroupPicker(
+              (chosenGroup) => startNewThreadInPopoutGroup(chosenGroup, "project"),
+              {
+                keepOpenFor: (chosenGroup) =>
+                  resolveGroupNewThreadProjectRef({
+                    groupId: chosenGroup.id,
+                    activeThread,
+                    activeDraft: activeDraftThread,
+                    members: threads,
+                    connectedEnvironmentIds,
+                  }) === null,
+              },
+            );
+            return;
+          }
           await startNewThreadFromContext({
             activeDraftThread,
             activeThread: activeThread ?? undefined,
@@ -1657,9 +1940,7 @@ function OpenCommandPaletteDialog(props: {
       icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
       addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
       shortcutCommand: "chat.newFromPreset",
-      groups: [
-        { value: NEW_THREAD_PRESET_GROUP, label: gt`Presets`, items: newThreadPresetItems },
-      ],
+      groups: [{ value: NEW_THREAD_PRESET_GROUP, label: gt`Presets`, items: newThreadPresetItems }],
     });
   }
 
@@ -1679,7 +1960,8 @@ function OpenCommandPaletteDialog(props: {
       searchTitle: gt`New thread from ${{ preset: preset.name }}`,
       icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: commandForNewThreadPreset(preset.id),
-      run: () => startNewThreadPreset(preset),
+      ...(popoutGroups.length > 1 ? { keepOpen: true } : {}),
+      run: () => runNewThreadPresetInPalette(preset),
     });
   }
 
@@ -1704,7 +1986,20 @@ function OpenCommandPaletteDialog(props: {
       title: gt`New thread without a project`,
       icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.newWithoutProject",
-      run: () => startScratchThread(scratchTargetEnvironmentId),
+      keepOpen: popoutGroups.length > 1,
+      run: async () => {
+        if (popoutGroups.length === 1) {
+          await startNewThreadInPopoutGroup(popoutGroups[0]!, "scratch");
+          return;
+        }
+        if (popoutGroups.length > 1) {
+          pushPopoutGroupPicker((chosenGroup) =>
+            startNewThreadInPopoutGroup(chosenGroup, "scratch"),
+          );
+          return;
+        }
+        await startScratchThread(scratchTargetEnvironmentId);
+      },
     });
   }
 
@@ -1781,7 +2076,7 @@ function OpenCommandPaletteDialog(props: {
       icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "preview.find",
       run: async () => {
-        dispatchPreviewAction("find");
+        dispatchPreviewAction("find", ownerWindow);
       },
     });
   }
@@ -2289,29 +2584,68 @@ function OpenCommandPaletteDialog(props: {
         ? addProjectEntryGroups()
         : currentView?.groups[0]?.value === "environments"
           ? addProjectEnvironmentGroups
-          : currentView?.groups.some((group) => group.value === NEW_THREAD_IN_GROUP)
-            ? newThreadInGroups.map((group) =>
-                // Every project archived and no "No project" home leaves only adding one.
-                group.value === NEW_THREAD_IN_GROUP && group.items.length === 0
-                  ? { ...group, items: [addProjectAction] }
-                  : group,
-              )
-            : currentView?.groups[0]?.value === NEW_THREAD_PRESET_GROUP
-              ? [
-                  {
-                    value: NEW_THREAD_PRESET_GROUP,
-                    label: gt`Presets`,
-                    items: newThreadPresetItems,
-                  },
-                ]
-              : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) &&
-                  portForwardItem
-                ? portForwardItem.groups
-                : currentView?.groups[0]?.value === "themes"
-                  ? changeThemeItem.groups
-                  : currentView?.groups[0]?.value === "appearance"
-                    ? changeAppearanceItem.groups
-                    : (currentView?.groups ?? rootGroups);
+          : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP_PICKER
+            ? [
+                {
+                  value: NEW_THREAD_IN_GROUP_PICKER,
+                  label: gt`Thread groups`,
+                  items: buildPopoutGroupPickerItems(
+                    async (chosenGroup) => {
+                      const intent =
+                        props.openIntent?.kind === "new-thread-in-group" ? props.openIntent : null;
+                      if (intent?.mode === "preset" && intent.presetId) {
+                        const preset = newThreadPresets.find(
+                          (candidate) => candidate.id === intent.presetId,
+                        );
+                        if (preset) {
+                          await startNewThreadPreset(preset, { group: chosenGroup });
+                          return;
+                        }
+                      }
+                      await startNewThreadInPopoutGroup(
+                        chosenGroup,
+                        intent?.mode === "scratch" ? "scratch" : "project",
+                      );
+                    },
+                    {
+                      keepOpenFor: (chosenGroup) =>
+                        (props.openIntent?.kind === "new-thread-in-group"
+                          ? props.openIntent.mode
+                          : "project") === "project" &&
+                        resolveGroupNewThreadProjectRef({
+                          groupId: chosenGroup.id,
+                          activeThread,
+                          activeDraft: activeDraftThread,
+                          members: threads,
+                          connectedEnvironmentIds,
+                        }) === null,
+                    },
+                  ),
+                },
+              ]
+            : currentView?.groups.some((group) => group.value === NEW_THREAD_IN_GROUP)
+              ? newThreadInGroups.map((group) =>
+                  // Every project archived and no "No project" home leaves only adding one.
+                  group.value === NEW_THREAD_IN_GROUP && group.items.length === 0
+                    ? { ...group, items: [addProjectAction] }
+                    : group,
+                )
+              : currentView?.groups[0]?.value === NEW_THREAD_PRESET_GROUP
+                ? [
+                    {
+                      value: NEW_THREAD_PRESET_GROUP,
+                      label: gt`Presets`,
+                      items: newThreadPresetItems,
+                    },
+                  ]
+                : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) &&
+                    portForwardItem
+                  ? portForwardItem.groups
+                  : currentView?.groups[0]?.value === "themes"
+                    ? changeThemeItem.groups
+                    : currentView?.groups[0]?.value === "appearance"
+                      ? changeAppearanceItem.groups
+                      : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

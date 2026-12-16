@@ -1,7 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import type { EnvironmentId, NewThreadPreset, ScopedProjectRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  NewThreadPreset,
+  ScopedProjectRef,
+  ThreadGroup,
+} from "@t3tools/contracts";
 import { getMessages, msg, type Msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
@@ -119,7 +124,10 @@ export function createStartNewThreadPreset(input: {
     }
   };
 
-  return async (preset: NewThreadPreset): Promise<void> => {
+  return async (
+    preset: NewThreadPreset,
+    options?: { readonly group?: ThreadGroup },
+  ): Promise<void> => {
     const context = input.context();
     const target = await resolveTarget(preset, context);
     if (!target) return;
@@ -128,12 +136,15 @@ export function createStartNewThreadPreset(input: {
       projectRef,
       // A thread without a project has no workspace to configure.
       preset.project === "none" || target.scratch
-        ? {}
+        ? options?.group
+          ? { group: options.group }
+          : {}
         : {
             ...(preset.envMode !== undefined ? { envMode: preset.envMode } : {}),
             ...(preset.startFromOrigin !== undefined
               ? { startFromOrigin: preset.startFromOrigin }
               : {}),
+            ...(options?.group ? { group: options.group } : {}),
           },
     );
     if (!opened) return;

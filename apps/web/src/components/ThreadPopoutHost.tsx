@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   parseScopedThreadKey,
-  scopeProjectRef,
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
@@ -9,7 +8,6 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import {
-  AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   type EnvironmentId,
   type KeybindingCommand,
@@ -24,7 +22,8 @@ import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore }
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 
-import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
+import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
 import { ComposerHandleContext } from "../composerHandleContext";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
@@ -34,6 +33,8 @@ import {
   undoLatestThreadAction,
 } from "../hooks/showThreadUndoNotice";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useScratchProject } from "../hooks/useScratchProject";
+import { useStartNewThreadPreset } from "../hooks/useStartNewThreadPreset";
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -74,8 +75,6 @@ import {
   runMainWindowCommand,
 } from "../shortcuts/dispatcher";
 import {
-  readEnvironmentThreadGroupsEnabled,
-  readProject,
   readThreadShell,
   useAnyEnvironmentHiding,
   useDelegatedUnderParent,
@@ -83,7 +82,8 @@ import {
   useQuietThreadShells,
 } from "../state/entities";
 import { useConnectedEnvironmentIds } from "../state/environments";
-import { primaryServerKeybindingsAtom } from "../state/server";
+import { environmentUnreachableAtom } from "../state/presentation";
+import { newThreadPresetsAtom, primaryServerKeybindingsAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
 import {
   allEnabledShellsLiveAtom,
@@ -97,6 +97,8 @@ import {
   addGroupToPopoutWindow,
   formatGroupPopoutLabel,
   releaseThreadForMainWindow,
+  resolveGroupNewThreadProjectRef,
+  resolveGroupScratchEnvironmentId,
   returnGroupFromPopout,
   selectGroupPopoutDraftIds,
   useReturnToMainWindow,
@@ -106,11 +108,13 @@ import {
   closeGroupPopoutWindow,
   closeThreadPopout,
   findGroupPopoutByKey,
+  findPopoutByWindow,
   findSingleThreadPopout,
   hydratePendingPopoutRestores,
-  openGroupsPopout,
-  openThreadPopout,
   registerPopoutRouter,
+  removeGroupFromPopout,
+  restoreGroupsPopout,
+  restoreThreadPopout,
   revealGroupPopout,
   revealGroupPopoutByKey,
   revealThreadPopout,
@@ -211,7 +215,7 @@ function readGroupPanelsOpen(threadRef: ScopedThreadRef | null) {
  * group pop-out when the destination belongs to that group, raises another pop-out when one owns
  * the destination, or else brings the main window forward and navigates it there.
  */
-function createPopoutRouter(
+export function createPopoutRouter(
   router: AppRouter,
   owner:
     | { readonly kind: "thread"; readonly threadRef: ScopedThreadRef }
@@ -285,31 +289,29 @@ function createPopoutRouter(
   return popoutRouter;
 }
 
-// The app-wide commands a single-thread pop-out has no place for. Their keys bring the main window forward.
-const SINGLE_POPOUT_MAIN_WINDOW_COMMANDS = [
+// Palette overlays mount in the active pop-out window via DialogWindow, so they must not raise the main window.
+const POPOUT_IN_WINDOW_OVERLAY_COMMANDS = [
   "commandPalette.toggle",
   "filePicker.toggle",
   "projectSearch.toggle",
+  "theme.select",
+  "chat.newFromPreset",
+] as const satisfies ReadonlyArray<KeybindingCommand>;
+
+// The app-wide commands a single-thread pop-out has no place for. Their keys bring the main window forward.
+const SINGLE_POPOUT_MAIN_WINDOW_COMMANDS = [
   "chat.new",
   "chat.newLocal",
   "chat.newWithoutProject",
-  "chat.newFromPreset",
   "usage.open",
-  "theme.select",
   "themeEditor.toggle",
   "view.reopenClosed",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 
-// In a group pop-out, app-wide pickers still bring the main window forward; new-thread shortcuts
-// stay in the group when a writable destination exists.
+// In a group pop-out, main-only routes still bring the main window forward; palette overlays and
+// new-thread shortcuts stay inside the pop-out window.
 const GROUP_POPOUT_MAIN_WINDOW_COMMANDS = [
-  "commandPalette.toggle",
-  "filePicker.toggle",
-  "projectSearch.toggle",
-  "chat.newWithoutProject",
-  "chat.newFromPreset",
   "usage.open",
-  "theme.select",
   "themeEditor.toggle",
   "view.reopenClosed",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
@@ -318,12 +320,13 @@ const POPOUT_MODIFIER_KEYS = new Set(["Alt", "Control", "Meta", "Shift"]);
 
 /**
  * A pop-out window's own keys and focus: moving between its areas, preview controls, thread undo,
- * and the app-wide commands, which run in the main window. The chat registers its thread's commands itself.
+ * in-window palette overlays, and main-only commands. The chat registers its thread's commands itself.
  */
 function startPopoutWindow(
   view: Window,
   options?: {
-    readonly onNewThreadInGroup?: () => boolean;
+    readonly onNewThreadInGroup?: (mode: "project" | "scratch") => boolean;
+    readonly onNewThreadPresetInGroup?: (presetId: string) => boolean;
     readonly readContext?: () => Partial<ShortcutMatchContext>;
     readonly readEnvironmentId?: () => EnvironmentId | null;
   },
@@ -336,7 +339,19 @@ function startPopoutWindow(
     const environmentId = options?.readEnvironmentId?.() ?? null;
     return environmentId !== null && readEnvironmentScope(environmentId, AuthPreviewOperateScope);
   };
+  const syncWorkingPopout = () => {
+    const popout = findPopoutByWindow(view);
+    if (popout && useThreadPopoutStore.getState().workingKey !== popout.key) {
+      useThreadPopoutStore.setState({ workingKey: popout.key });
+    }
+  };
   const commands: CommandHandlers = {};
+  for (const command of POPOUT_IN_WINDOW_OVERLAY_COMMANDS) {
+    commands[command] = (event) => {
+      syncWorkingPopout();
+      if (!runMainWindowCommand(command, event)) return false;
+    };
+  }
   const forwarded = options?.onNewThreadInGroup
     ? GROUP_POPOUT_MAIN_WINDOW_COMMANDS
     : SINGLE_POPOUT_MAIN_WINDOW_COMMANDS;
@@ -350,14 +365,17 @@ function startPopoutWindow(
     if (!runMainWindowCommand("appearance.cycle", event)) return false;
   };
   if (options?.onNewThreadInGroup) {
-    const startInGroup = (event: KeyboardEvent) => {
+    const startInGroup = (mode: "project" | "scratch") => (event: KeyboardEvent) => {
+      if (isCommandPaletteOpen(view)) return false;
       if (event.repeat) return;
-      if (!options.onNewThreadInGroup?.()) return false;
+      syncWorkingPopout();
+      if (!options.onNewThreadInGroup?.(mode)) return false;
       event.preventDefault();
       event.stopPropagation();
     };
-    commands["chat.new"] = startInGroup;
-    commands["chat.newLocal"] = startInGroup;
+    commands["chat.new"] = startInGroup("project");
+    commands["chat.newLocal"] = startInGroup("project");
+    commands["chat.newWithoutProject"] = startInGroup("scratch");
   }
   const previewCommand = (action: PreviewAction) => (event: KeyboardEvent) => {
     if (!isBrowserSurfaceFocused(view.document)) return false;
@@ -400,7 +418,18 @@ function startPopoutWindow(
       view,
       context: readContext,
       fallback: (command) => {
-        if (newThreadPresetIdFromCommand(command) === null) return undefined;
+        const presetId = newThreadPresetIdFromCommand(command);
+        if (presetId === null) return undefined;
+        if (options?.onNewThreadPresetInGroup) {
+          return (event) => {
+            if (isCommandPaletteOpen(view)) return false;
+            if (event.repeat) return;
+            syncWorkingPopout();
+            if (!options.onNewThreadPresetInGroup?.(presetId)) return false;
+            event.preventDefault();
+            event.stopPropagation();
+          };
+        }
         return (event) => {
           if (!runMainWindowCommand(command, event)) return false;
           void window.desktopBridge?.revealWindow();
@@ -413,11 +442,30 @@ function startPopoutWindow(
         "workspace.focusNext": moveFocus(1),
         "workspace.focusPrevious": moveFocus(-1),
         "threadSwitcher.toggle": (event) => {
+          syncWorkingPopout();
           if (!runMainWindowCommand("threadSwitcher.toggle", event)) return false;
-          void window.desktopBridge?.revealWindow();
         },
       },
       { view, capture: true, context: readContext },
+    ),
+    // Child search overlays (file picker, project search) return to the palette on Escape;
+    // the thread switcher is a quick jump, so Escape closes it outright.
+    registerCommands(
+      {},
+      {
+        view,
+        capture: true,
+        onKeyDown: (event) => {
+          if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return false;
+          if (!isCommandPaletteOpen(view)) return false;
+          const { open, mode } = useCommandPaletteStore.getState();
+          if (!open || mode === "command" || mode === "threads") return false;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) dispatchCommandPalette({ _tag: "BackToCommand" });
+          return true;
+        },
+      },
     ),
     registerCommands(
       {},
@@ -662,10 +710,13 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
   const allShells = useQuietThreadShells();
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const allReachableShellsLive = useAtomValue(allReachableShellsLiveAtom);
+  const allEnabledShellsLive = useAtomValue(allEnabledShellsLiveAtom);
   const delegatedUnderParent = useDelegatedUnderParent();
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const popouts = useThreadPopoutStore((state) => state.popouts);
   const handleNewThread = useNewThreadHandler();
+  const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
+  const startNewThreadPreset = useStartNewThreadPreset();
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
   const panelAnimations = usePanelAnimationSettings();
   const composerRef = useRef<ChatComposerHandle | null>(null);
@@ -818,9 +869,13 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
           unlistedThreadDetail: unlistedDetail,
           draftThreadExists: serverThreadDraftId !== null,
         });
+  const serverEnvironmentUnreachable = useAtomValue(
+    environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
+  );
   const activeServerGone =
     serverThreadRef !== null &&
-    (hiddenKeys.has(threadKey(serverThreadRef)) ||
+    (serverEnvironmentUnreachable ||
+      hiddenKeys.has(threadKey(serverThreadRef)) ||
       serverRenderState === "missing" ||
       (serverThreadShell !== null &&
         (serverThreadShell.archivedAt !== null ||
@@ -912,34 +967,82 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
     popoutKey,
   ]);
 
-  const startNewThreadInGroup = useStableCallback(() => {
-    const activeGroupId =
-      serverThreadShell?.group?.id ?? draftSession?.group?.id ?? liveGroups[0]?.id ?? null;
-    const targetGroup = liveGroups.find((entry) => entry.id === activeGroupId) ?? liveGroups[0];
-    if (!targetGroup) return false;
-    const targetMembers = members.filter((member) => member.group?.id === targetGroup.id);
-    const candidates = [
-      ...(serverThreadShell?.group?.id === targetGroup.id ? [serverThreadShell] : []),
-      ...(draftSession?.group?.id === targetGroup.id
-        ? [{ environmentId: draftSession.environmentId, projectId: draftSession.projectId }]
-        : []),
-      ...targetMembers,
-    ];
-    for (const candidate of candidates) {
-      const projectRef = scopeProjectRef(candidate.environmentId, candidate.projectId);
-      const project = readProject(projectRef);
-      if (
-        project &&
-        project.archivedAt == null &&
-        connectedEnvironmentIds.includes(candidate.environmentId) &&
-        readEnvironmentThreadGroupsEnabled(candidate.environmentId) &&
-        readEnvironmentScope(candidate.environmentId, AuthOrchestrationOperateScope)
-      ) {
-        void handleNewThread(projectRef, { group: targetGroup });
-        return true;
-      }
+  const emptySubGroupIds =
+    allEnabledShellsLive && ownedGroups.length > 1
+      ? ownedGroups
+          .filter((entry) => {
+            if (members.some((member) => member.group?.id === entry.id)) return false;
+            if (unlistedThread?.group?.id === entry.id) return false;
+            const drafts = useComposerDraftStore.getState().draftThreadsByThreadKey;
+            return !Object.values(drafts).some((session) => session.group?.id === entry.id);
+          })
+          .map((entry) => entry.id)
+      : [];
+  const firstEmptySubGroupId =
+    emptySubGroupIds.length > 0 && emptySubGroupIds.length < ownedGroups.length
+      ? emptySubGroupIds[0]!
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes individual stale sub-groups from a multi-group window once all enabled environments report live shells
+  useEffect(() => {
+    if (firstEmptySubGroupId !== null) {
+      removeGroupFromPopout(popoutKey, firstEmptySubGroupId);
     }
-    return false;
+  }, [firstEmptySubGroupId, popoutKey]);
+
+  const startNewThreadInGroup = useStableCallback((mode: "project" | "scratch") => {
+    if (liveGroups.length === 0) return false;
+    if (liveGroups.length > 1) {
+      openCommandPalette({ open: "new-thread-in-group", popoutKey, newThreadMode: mode });
+      return true;
+    }
+    const targetGroup = liveGroups[0]!;
+    if (mode === "scratch") {
+      const envId = resolveGroupScratchEnvironmentId({
+        groupId: targetGroup.id,
+        activeEnvironmentId: canonicalActiveThreadRef?.environmentId ?? null,
+        members,
+        connectedEnvironmentIds,
+        scratchWorkspaceRootFor,
+        preferredEnvironmentId: scratchEnvironmentId(
+          canonicalActiveThreadRef?.environmentId ?? null,
+        ),
+      });
+      if (envId === null) return false;
+      void startScratchThread(envId, { group: targetGroup });
+      return true;
+    }
+    const projectRef = resolveGroupNewThreadProjectRef({
+      groupId: targetGroup.id,
+      activeThread: serverThreadShell,
+      activeDraft: draftSession,
+      members,
+      connectedEnvironmentIds,
+    });
+    if (projectRef !== null) {
+      void handleNewThread(projectRef, { group: targetGroup });
+      return true;
+    }
+    openCommandPalette({ open: "new-thread-in" });
+    return true;
+  });
+
+  const startNewThreadPresetInGroup = useStableCallback((presetId: string) => {
+    if (liveGroups.length === 0) return false;
+    const preset = appAtomRegistry
+      .get(newThreadPresetsAtom)
+      .find((candidate) => candidate.id === presetId);
+    if (!preset) return false;
+    if (liveGroups.length > 1) {
+      openCommandPalette({
+        open: "new-thread-in-group",
+        popoutKey,
+        newThreadMode: "preset",
+        presetId: preset.id,
+      });
+      return true;
+    }
+    void startNewThreadPreset(preset, { group: liveGroups[0]! });
+    return true;
   });
 
   const readPopoutContext = useStableCallback(() => ({
@@ -954,10 +1057,17 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
     () =>
       startPopoutWindow(popout.window, {
         onNewThreadInGroup: startNewThreadInGroup,
+        onNewThreadPresetInGroup: startNewThreadPresetInGroup,
         readContext: readPopoutContext,
         readEnvironmentId: readPopoutEnvironmentId,
       }),
-    [popout.window, readPopoutContext, readPopoutEnvironmentId, startNewThreadInGroup],
+    [
+      popout.window,
+      readPopoutContext,
+      readPopoutEnvironmentId,
+      startNewThreadInGroup,
+      startNewThreadPresetInGroup,
+    ],
   );
 
   const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
@@ -1203,16 +1313,30 @@ function PopoutWindowRestorer() {
       if (attemptedRef.current.has(entry)) continue;
       if (entry.kind === "thread") {
         const ref = scopeThreadRef(entry.environmentId, entry.threadId);
-        const shell = readThreadShell(ref);
-        if (
-          shell !== null &&
-          shell.archivedAt === null &&
-          shell.deletedAt == null &&
-          !hiddenKeys.has(threadKey(ref))
-        ) {
-          tasks.push({ kind: "open-thread", entry, threadRef: ref });
-        } else if (liveShellEnvironmentIds.has(entry.environmentId)) {
+        const envUnreachable = appAtomRegistry.get(environmentUnreachableAtom(entry.environmentId));
+        if (envUnreachable) {
           tasks.push({ kind: "prune", entry });
+          continue;
+        }
+        const shell = readThreadShell(ref);
+        if (shell !== null) {
+          if (
+            shell.archivedAt === null &&
+            shell.deletedAt == null &&
+            !hiddenKeys.has(threadKey(ref))
+          ) {
+            tasks.push({ kind: "open-thread", entry, threadRef: ref });
+          } else {
+            tasks.push({ kind: "prune", entry });
+          }
+        } else if (liveShellEnvironmentIds.has(entry.environmentId)) {
+          // A live shell omits older settled threads; open the pop-out so SingleThreadPopoutWindow
+          // resolves its detail endpoint and closes (pruning storage) only if genuinely deleted/archived.
+          if (!hiddenKeys.has(threadKey(ref))) {
+            tasks.push({ kind: "open-thread", entry, threadRef: ref });
+          } else {
+            tasks.push({ kind: "prune", entry });
+          }
         }
         continue;
       }
@@ -1223,8 +1347,32 @@ function PopoutWindowRestorer() {
         (thread) => thread.group != null && groupIdSet.has(thread.group.id),
       );
       const draftIds = selectGroupPopoutDraftIds(draftThreadsByThreadKey, groupIds);
+      const savedActiveRef =
+        entry.activeThread !== null
+          ? scopeThreadRef(entry.activeThread.environmentId, entry.activeThread.threadId)
+          : null;
+      const savedActiveEnvUnreachable =
+        entry.activeThread !== null
+          ? appAtomRegistry.get(environmentUnreachableAtom(entry.activeThread.environmentId))
+          : false;
+      const savedActiveCanResolveDetail =
+        savedActiveRef !== null &&
+        !savedActiveEnvUnreachable &&
+        !hiddenKeys.has(threadKey(savedActiveRef)) &&
+        liveShellEnvironmentIds.has(savedActiveRef.environmentId);
+
       if (members.length === 0 && draftIds.length === 0) {
-        if (allEnabledShellsLive) {
+        if (savedActiveCanResolveDetail) {
+          // The group may contain only older settled threads omitted from the live shell; open so
+          // GroupPopoutContent fetches its family via useGroupOpenThreadFamily and closes if truly gone.
+          tasks.push({
+            kind: "open-group",
+            entry,
+            groups: entry.groups,
+            initialTarget: { kind: "server", threadRef: savedActiveRef },
+            groupByGroups: entry.groupByGroups,
+          });
+        } else if (allEnabledShellsLive || (savedActiveRef !== null && savedActiveEnvUnreachable)) {
           tasks.push({ kind: "prune", entry });
         }
         continue;
@@ -1238,9 +1386,10 @@ function PopoutWindowRestorer() {
         const session = draftThreadsByThreadKey[draftId];
         if (session?.group) activeGroupIds.add(session.group.id);
       }
-      // Once every enabled environment is live, drop sub-groups that were emptied while closed.
+      // Once every enabled environment is live, drop sub-groups that were emptied while closed
+      // unless the saved active thread may still resolve an omitted older settled family in it.
       const restoredGroups = (
-        allEnabledShellsLive
+        allEnabledShellsLive && !savedActiveCanResolveDetail
           ? entry.groups.filter((group) => activeGroupIds.has(group.id))
           : entry.groups
       ).map((group) => liveGroupById.get(group.id) ?? group);
@@ -1267,20 +1416,43 @@ function PopoutWindowRestorer() {
           : null;
 
       let initialTarget: GroupPopoutTarget | null = null;
-      if (entry.activeThread !== null) {
-        const savedRef = scopeThreadRef(
-          entry.activeThread.environmentId,
-          entry.activeThread.threadId,
-        );
-        const savedShell = readThreadShell(savedRef);
+      if (entry.activeDraftId) {
+        const savedDraftId = entry.activeDraftId as DraftId;
+        const draftStore = useComposerDraftStore.getState();
+        const savedDraft = draftStore.getDraftSession(savedDraftId);
+        if (savedDraft !== null && restoredGroupIdSet.has(savedDraft.group?.id ?? "")) {
+          const ref =
+            savedDraft.promotedTo ?? scopeThreadRef(savedDraft.environmentId, savedDraft.threadId);
+          if (!hiddenKeys.has(threadKey(ref))) {
+            initialTarget = { kind: "draft", draftId: savedDraftId, threadRef: ref };
+          }
+        } else {
+          const redirect = draftStore.getPromotedDraftRedirect(savedDraftId);
+          if (redirect !== null && !hiddenKeys.has(threadKey(redirect))) {
+            const redirectShell = readThreadShell(redirect);
+            if (
+              redirectShell !== null &&
+              redirectShell.archivedAt === null &&
+              redirectShell.deletedAt == null &&
+              restoredGroupIdSet.has(redirectShell.group?.id ?? "")
+            ) {
+              initialTarget = { kind: "server", threadRef: redirect };
+            }
+          }
+        }
+      }
+      if (initialTarget === null && savedActiveRef !== null && !savedActiveEnvUnreachable) {
+        const savedShell = readThreadShell(savedActiveRef);
         const savedLiveInGroup =
           savedShell !== null &&
           savedShell.archivedAt === null &&
           savedShell.deletedAt == null &&
-          !hiddenKeys.has(threadKey(savedRef)) &&
+          !hiddenKeys.has(threadKey(savedActiveRef)) &&
           restoredGroupIdSet.has(savedShell.group?.id ?? "");
-        if (savedLiveInGroup || !liveShellEnvironmentIds.has(entry.activeThread.environmentId)) {
-          initialTarget = { kind: "server", threadRef: savedRef };
+        const savedOmittedOrPending =
+          savedShell === null && !hiddenKeys.has(threadKey(savedActiveRef));
+        if (savedLiveInGroup || savedOmittedOrPending) {
+          initialTarget = { kind: "server", threadRef: savedActiveRef };
         }
       }
       if (initialTarget === null) {
@@ -1306,13 +1478,14 @@ function PopoutWindowRestorer() {
       restoreChainRef.current = restoreChainRef.current.then(async () => {
         if (unmountedRef.current) return;
         try {
-          const opened =
+          const outcome =
             task.kind === "open-thread"
-              ? await openThreadPopout(task.threadRef, loadThreadPopoutChat)
-              : await openGroupsPopout(task.groups, task.initialTarget, loadThreadPopoutGroup, {
+              ? await restoreThreadPopout(task.threadRef, loadThreadPopoutChat)
+              : await restoreGroupsPopout(task.groups, task.initialTarget, loadThreadPopoutGroup, {
                   groupByGroups: task.groupByGroups,
                 });
-          if (opened) {
+          if (unmountedRef.current) return;
+          if (outcome === "opened" || outcome === "already-open") {
             settlePendingPopoutRestore(task.entry);
           }
         } catch {

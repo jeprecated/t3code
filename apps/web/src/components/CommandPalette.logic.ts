@@ -91,6 +91,12 @@ export interface WorkspaceFolderPickerTarget {
 
 export type CommandPaletteOpenIntent =
   | { readonly kind: "new-thread-in" | "new-thread-preset" | "change-theme" }
+  | {
+      readonly kind: "new-thread-in-group";
+      readonly popoutKey: string;
+      readonly mode: "project" | "scratch" | "preset";
+      readonly presetId?: string;
+    }
   | { readonly kind: "change-workspace-folder"; readonly target: WorkspaceFolderPickerTarget }
   | {
       readonly kind: "add-project";
@@ -116,7 +122,7 @@ export interface CommandPaletteUiState {
 
 export type CommandPaletteUiAction =
   | { readonly _tag: "SetOpen"; readonly open: boolean }
-  | { readonly _tag: "ToggleMode"; readonly mode: SearchOverlayMode }
+  | { readonly _tag: "ToggleMode"; readonly mode: SearchOverlayMode; readonly reopen?: boolean }
   | {
       readonly _tag: "OpenSearch";
       readonly query: string;
@@ -124,6 +130,12 @@ export type CommandPaletteUiAction =
     }
   | { readonly _tag: "OpenAddProject"; readonly draftId?: DraftId }
   | { readonly _tag: "OpenNewThreadIn" }
+  | {
+      readonly _tag: "OpenNewThreadInGroup";
+      readonly popoutKey: string;
+      readonly mode: "project" | "scratch" | "preset";
+      readonly presetId?: string;
+    }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenNewThreadPreset" }
   | { readonly _tag: "OpenChangeTheme" }
@@ -156,7 +168,7 @@ export function reduceCommandPaletteUiState(
           }
         : { open: false, mode: state.mode, openIntent: null, session };
     case "ToggleMode":
-      return state.open && state.mode === action.mode
+      return state.open && state.mode === action.mode && !action.reopen
         ? { open: false, mode: state.mode, openIntent: null, session }
         : { open: true, mode: action.mode, openIntent: null, session: session + 1 };
     case "OpenChildSearch":
@@ -194,6 +206,13 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "new-thread-in" });
     case "OpenNewThreadPreset":
       return openWithIntent({ kind: "new-thread-preset" });
+    case "OpenNewThreadInGroup":
+      return openWithIntent({
+        kind: "new-thread-in-group",
+        popoutKey: action.popoutKey,
+        mode: action.mode,
+        ...(action.presetId ? { presetId: action.presetId } : {}),
+      });
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
   }

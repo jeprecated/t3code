@@ -1,7 +1,18 @@
-import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import type { ScopedThreadRef, ThreadGroup } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type ProjectId,
+  type ScopedProjectRef,
+  type ScopedThreadRef,
+  type ThreadGroup,
+} from "@t3tools/contracts";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { type M, msg } from "gt-react";
 
@@ -9,7 +20,14 @@ import { toastManager } from "./components/ui/toast";
 import { DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { useOwnerWindow } from "./lib/ownerWindow";
 import { appAtomRegistry } from "./rpc/atomRegistry";
-import { readDelegatedUnderParent, readThreadShell, readThreadShells } from "./state/entities";
+import {
+  readDelegatedUnderParent,
+  readEnvironmentThreadGroupsEnabled,
+  readProject,
+  readThreadShell,
+  readThreadShells,
+} from "./state/entities";
+import { readEnvironmentScope } from "./state/session";
 import { environmentThreadShells } from "./state/threads";
 import {
   activePopoutThreadKey,
@@ -36,6 +54,120 @@ export function formatGroupPopoutLabel(groups: ReadonlyArray<Pick<ThreadGroup, "
   if (groups.length === 1) return groups[0]!.name;
   if (groups.length === 2) return `${groups[0]!.name}, ${groups[1]!.name}`;
   return `${groups[0]!.name}, ${groups[1]!.name} +${groups.length - 2}`;
+}
+
+/** Whether `environmentId` can currently accept a new grouped thread. */
+export function canCreateGroupedThreadInEnvironment(
+  environmentId: EnvironmentId,
+  connectedEnvironmentIds: ReadonlyArray<EnvironmentId>,
+): boolean {
+  return (
+    connectedEnvironmentIds.includes(environmentId) &&
+    readEnvironmentThreadGroupsEnabled(environmentId) &&
+    readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+  );
+}
+
+/**
+ * Shared destination resolver for creating a new thread inside `group` across shortcuts and the
+ * Command Palette. Checks connectivity, non-archived project, group support, and operate scope,
+ * including both active/inactive drafts and server threads in `group`.
+ */
+export function resolveGroupNewThreadProjectRef(input: {
+  readonly groupId: string;
+  readonly activeThread?:
+    | {
+        readonly environmentId: EnvironmentId;
+        readonly projectId: ProjectId;
+        readonly group?: { readonly id: string } | null | undefined;
+      }
+    | null
+    | undefined;
+  readonly activeDraft?:
+    | {
+        readonly environmentId: EnvironmentId;
+        readonly projectId: ProjectId;
+        readonly group?: { readonly id: string } | null | undefined;
+      }
+    | null
+    | undefined;
+  readonly members: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId;
+    readonly group?: { readonly id: string } | null | undefined;
+  }>;
+  readonly connectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
+}): ScopedProjectRef | null {
+  const { groupId, activeThread, activeDraft, members, connectedEnvironmentIds } = input;
+  const draftSessions = Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey)
+    .filter((session) => session.promotedTo == null && session.group?.id === groupId)
+    .toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
+  const candidates: Array<{
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId;
+  }> = [
+    ...(activeThread?.group?.id === groupId ? [activeThread] : []),
+    ...(activeDraft?.group?.id === groupId ? [activeDraft] : []),
+    ...members.filter((member) => member.group?.id === groupId),
+    ...draftSessions,
+  ];
+  for (const candidate of candidates) {
+    if (!canCreateGroupedThreadInEnvironment(candidate.environmentId, connectedEnvironmentIds)) {
+      continue;
+    }
+    const projectRef = scopeProjectRef(candidate.environmentId, candidate.projectId);
+    const project = readProject(projectRef);
+    if (project && project.archivedAt == null) return projectRef;
+  }
+  return null;
+}
+
+/**
+ * Picks a connected, group-capable scratch environment for a new no-project thread in `group`.
+ */
+export function resolveGroupScratchEnvironmentId(input: {
+  readonly groupId: string;
+  readonly activeEnvironmentId: EnvironmentId | null;
+  readonly members: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly group?: { readonly id: string } | null | undefined;
+  }>;
+  readonly connectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
+  readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId | null) => string | null;
+  readonly preferredEnvironmentId: EnvironmentId | null;
+}): EnvironmentId | null {
+  const {
+    groupId,
+    activeEnvironmentId,
+    members,
+    connectedEnvironmentIds,
+    scratchWorkspaceRootFor,
+    preferredEnvironmentId,
+  } = input;
+  const draftEnvironments = Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey)
+    .filter((session) => session.promotedTo == null && session.group?.id === groupId)
+    .map((session) => session.environmentId);
+  const candidates: Array<EnvironmentId | null> = [
+    activeEnvironmentId,
+    ...members
+      .filter((member) => member.group?.id === groupId)
+      .map((member) => member.environmentId),
+    ...draftEnvironments,
+    preferredEnvironmentId,
+    ...connectedEnvironmentIds,
+  ];
+  const seen = new Set<EnvironmentId>();
+  for (const environmentId of candidates) {
+    if (environmentId === null || seen.has(environmentId)) continue;
+    seen.add(environmentId);
+    if (
+      canCreateGroupedThreadInEnvironment(environmentId, connectedEnvironmentIds) &&
+      scratchWorkspaceRootFor(environmentId) !== null
+    ) {
+      return environmentId;
+    }
+  }
+  return null;
 }
 
 /** Opens the thread in its own window. A failure leaves the thread where it is and says so. */

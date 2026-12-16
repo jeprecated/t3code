@@ -1,11 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
+import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
 import { sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   useDelegatedUnderParent,
@@ -16,7 +17,7 @@ import {
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "~/state/olderSettledShelf";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { revealGroupPopout, revealThreadPopout } from "~/threadPopoutStore";
-import { buildThreadRouteParams, resolveThreadRouteTarget } from "~/threadRoutes";
+import { buildThreadRouteParams } from "~/threadRoutes";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 
 import { type CommandPaletteActionItem, ITEM_ICON_CLASS } from "./CommandPalette.logic";
@@ -48,10 +49,7 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
   const delegatedUnderParent = useDelegatedUnderParent();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const sortOrder = useClientSettings((settings) => settings.sidebarThreadSortOrder);
-  const routeTarget = useParams({
-    strict: false,
-    select: (params) => resolveThreadRouteTarget(params),
-  });
+  const routeTarget = useThreadRouteTarget();
   const currentThreadKey =
     routeTarget?.kind === "server"
       ? `${routeTarget.threadRef.environmentId}:${routeTarget.threadRef.threadId}`

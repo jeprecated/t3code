@@ -38,6 +38,7 @@ const PersistedGroupPopoutSchema = Schema.Struct({
       threadId: ThreadId,
     }),
   ),
+  activeDraftId: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 const PersistedPopoutWindowSchema = Schema.Union([
@@ -316,6 +317,29 @@ export function useWorkingThreadPopout(): ThreadPopout | undefined {
   );
 }
 
+/** Finds the open pop-out whose native `Window` is `view`. */
+export function findPopoutByWindow(view: Window): ThreadPopout | undefined {
+  return useThreadPopoutStore.getState().popouts.find((popout) => popout.window === view);
+}
+
+/** The native `Window` of the pop-out the user is working in, or null when that is the main window. */
+export function workingThreadPopoutWindow(): Window | null {
+  const { popouts, workingKey } = useThreadPopoutStore.getState();
+  if (workingKey === null) return null;
+  return popouts.find((popout) => popout.key === workingKey)?.window ?? null;
+}
+
+/** Stable key for the active target of `view` when `view` is a pop-out, else null. */
+export function activePopoutTargetKeyForWindow(view: Window): string | null {
+  const popout = findPopoutByWindow(view);
+  if (!popout) return null;
+  if (popout.kind === "thread") return `thread:${scopedThreadKey(popout.threadRef)}`;
+  if (popout.activeTarget === null) return null;
+  return popout.activeTarget.kind === "draft"
+    ? `draft:${popout.activeTarget.draftId}`
+    : `server:${scopedThreadKey(popout.activeTarget.threadRef)}`;
+}
+
 let watchingMainWindowFocus = false;
 function watchMainWindowFocus(): void {
   if (watchingMainWindowFocus) return;
@@ -354,6 +378,9 @@ function serializePopout(popout: ThreadPopout): PersistedPopoutWindow {
             threadId: popout.activeTarget.threadRef.threadId,
           }
         : null,
+    ...(popout.activeTarget?.kind === "draft"
+      ? { activeDraftId: popout.activeTarget.draftId }
+      : {}),
   };
 }
 
@@ -998,6 +1025,8 @@ const cancelPendingOpens = new Set<() => void>();
 // Tracks pending single-group window opens by groupId so double-clicks or addGroupToPopout coordinate cleanly.
 const openingGroupCancel = new Map<string, () => void>();
 
+export type PopoutOpenOutcome = "opened" | "already-open" | "cancelled" | "failed";
+
 async function openPopoutWindow<
   TLoaded extends { readonly ensurePierreIconSprite: (doc: Document) => void },
 >(input: {
@@ -1011,10 +1040,10 @@ async function openPopoutWindow<
     loaded: TLoaded,
     initialFullscreen: boolean,
   ) => ThreadPopout;
-}): Promise<boolean> {
+}): Promise<PopoutOpenOutcome> {
   const { key } = input;
   // A second request for the same pop-out can arrive while the first one waits.
-  if (opening.has(key)) return true;
+  if (opening.has(key)) return "already-open";
   opening.add(key);
   let cancelled = false;
   // The window and its style mirror until the store lists them. An open that stops before then
@@ -1030,9 +1059,9 @@ async function openPopoutWindow<
     openedPopouts += 1;
     const name = `${input.namePrefix}:${openedPopouts}`;
     await window.desktopBridge?.allowThreadPopout(name);
-    if (cancelled) return true;
+    if (cancelled) return "cancelled";
     const child = window.open("about:blank", name, "popup");
-    if (child === null) return false;
+    if (child === null) return "failed";
     makeNodesWithThisDocument(child.document);
     const stopMirroringDocument = mirrorDocumentStyles(child.document);
     // Subscribe synchronously after window.open so an initial macOS fullscreen message from
@@ -1065,7 +1094,7 @@ async function openPopoutWindow<
       Promise.all([input.load(), stylesLoaded(child.document)]),
       closed,
     ]);
-    if (ready === "closed" || cancelled || child.closed) return true;
+    if (ready === "closed" || cancelled || child.closed) return "cancelled";
     // The chat's file icons point at a sprite, which they find only in their own document.
     ready[0].ensurePierreIconSprite(child.document);
     const popout = input.buildPopout(
@@ -1097,7 +1126,7 @@ async function openPopoutWindow<
     });
     syncPersistedPopouts();
     pending = null;
-    return true;
+    return "opened";
   } finally {
     // Also when the chat fails to load, which the caller reports.
     pending?.stopMirroringStyles();
@@ -1108,21 +1137,15 @@ async function openPopoutWindow<
   }
 }
 
-/**
- * Opens the thread in its own window, or raises the one it already has. False when the window
- * could not be made; a request that another one overtakes is not a failure. `popOutThread`
- * reports a failure to the user.
- */
-export async function openThreadPopout(
+/** Restores a standalone thread pop-out and reports the exact open outcome. */
+export async function restoreThreadPopout(
   threadRef: ScopedThreadRef,
-  // The caller imports the chat. The EPUB preview page bundles this store too, and an import()
-  // here makes Rolldown move the main page's modules into extra eagerly loaded chunks.
   loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
-): Promise<boolean> {
+): Promise<PopoutOpenOutcome> {
   const existing = findSingleThreadPopout(threadRef);
   if (existing) {
     void window.desktopBridge?.revealThreadPopout(existing.name);
-    return true;
+    return "already-open";
   }
   const key = scopedThreadKey(threadRef);
   return openPopoutWindow({
@@ -1140,15 +1163,26 @@ export async function openThreadPopout(
 }
 
 /**
- * Opens one or more thread groups in a single pop-out window with a sidebar locked to those
- * groups, or raises the existing window when called with a single already-open group.
+ * Opens the thread in its own window, or raises the one it already has. False when the window
+ * could not be made; a request that another one overtakes is not a failure. `popOutThread`
+ * reports a failure to the user.
  */
-export async function openGroupsPopout(
+export async function openThreadPopout(
+  threadRef: ScopedThreadRef,
+  // The caller imports the chat. The EPUB preview page bundles this store too, and an import()
+  // here makes Rolldown move the main page's modules into extra eagerly loaded chunks.
+  loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
+): Promise<boolean> {
+  return (await restoreThreadPopout(threadRef, loadChat)) !== "failed";
+}
+
+/** Restores a group pop-out window and reports the exact open outcome. */
+export async function restoreGroupsPopout(
   groups: ReadonlyArray<ThreadGroup>,
   initialTarget: GroupPopoutTarget | null,
   loadGroupPopout: () => Promise<typeof import("./components/threadPopoutGroup")>,
   options?: { readonly groupByGroups?: boolean | undefined },
-): Promise<boolean> {
+): Promise<PopoutOpenOutcome> {
   const uniqueGroups: ThreadGroup[] = [];
   const seenIds = new Set<string>();
   for (const group of groups) {
@@ -1156,16 +1190,16 @@ export async function openGroupsPopout(
     seenIds.add(group.id);
     uniqueGroups.push(group);
   }
-  if (uniqueGroups.length === 0) return false;
+  if (uniqueGroups.length === 0) return "failed";
   if (uniqueGroups.length === 1) {
     const onlyGroup = uniqueGroups[0]!;
-    if (revealGroupPopout(onlyGroup.id, initialTarget ?? undefined)) return true;
-    if (openingGroupCancel.has(onlyGroup.id)) return true;
+    if (revealGroupPopout(onlyGroup.id, initialTarget ?? undefined)) return "already-open";
+    if (openingGroupCancel.has(onlyGroup.id)) return "already-open";
   }
   const availableGroups = uniqueGroups.filter(
     (group) => findGroupPopout(group.id) === undefined && !openingGroupCancel.has(group.id),
   );
-  if (availableGroups.length === 0) return true;
+  if (availableGroups.length === 0) return "already-open";
   const key = nextGroupPopoutKey();
   return openPopoutWindow({
     key,
@@ -1194,6 +1228,19 @@ export async function openGroupsPopout(
       GroupPopoutSidebar: loaded.GroupPopoutSidebar,
     }),
   });
+}
+
+/**
+ * Opens one or more thread groups in a single pop-out window with a sidebar locked to those
+ * groups, or raises the existing window when called with a single already-open group.
+ */
+export async function openGroupsPopout(
+  groups: ReadonlyArray<ThreadGroup>,
+  initialTarget: GroupPopoutTarget | null,
+  loadGroupPopout: () => Promise<typeof import("./components/threadPopoutGroup")>,
+  options?: { readonly groupByGroups?: boolean | undefined },
+): Promise<boolean> {
+  return (await restoreGroupsPopout(groups, initialTarget, loadGroupPopout, options)) !== "failed";
 }
 
 /**

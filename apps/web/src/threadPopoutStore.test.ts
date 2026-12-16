@@ -29,6 +29,7 @@ import {
   navigateGroupPopoutHistory,
   readPersistedPopouts,
   removeGroupFromPopout,
+  restoreThreadPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
   settlePendingPopoutRestore,
@@ -406,5 +407,57 @@ describe("threadPopoutStore group ownership", () => {
     });
     closeGroupPopoutWindow(restoredWin.key);
     expect(readPersistedPopouts()).toEqual([]);
+  });
+
+  it("reports cancelled when host unmount interrupts an in-flight restore and preserves activeDraftId", async () => {
+    const storage = new Map<string, string>();
+    const allowDeferred = Promise.withResolvers<void>();
+    vi.stubGlobal("window", {
+      desktopBridge: {
+        allowThreadPopout: vi.fn(() => allowDeferred.promise),
+        revealThreadPopout: vi.fn(async () => {}),
+      },
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storage.set(key, value);
+        },
+        removeItem: (key: string) => {
+          storage.delete(key);
+        },
+      },
+      addEventListener: vi.fn(),
+    });
+
+    const draftWin = makeGroupPopout({
+      key: "thread-groups:draft-persist",
+      groups: [groupOne],
+      activeTarget: { kind: "draft", draftId, threadRef: draftThreadRef },
+    });
+    useThreadPopoutStore.setState({
+      popouts: [draftWin],
+      pendingRestore: [],
+      citations: {},
+      workingKey: null,
+    });
+    setGroupPopoutGrouped(draftWin.key, false);
+    expect(readPersistedPopouts()).toEqual([
+      {
+        kind: "group",
+        groups: [groupOne],
+        groupByGroups: false,
+        activeThread: null,
+        activeDraftId: draftId,
+      },
+    ]);
+
+    const restorePromise = restoreThreadPopout(threadA, async () => ({
+      ChatView: (() => null) as never,
+      ensurePierreIconSprite: vi.fn(),
+    }));
+    closeAllThreadPopouts();
+    allowDeferred.resolve();
+    expect(await restorePromise).toBe("cancelled");
+    expect(readPersistedPopouts()).toHaveLength(1);
   });
 });

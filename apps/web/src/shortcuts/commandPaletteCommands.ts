@@ -4,6 +4,7 @@ import { msg, mSource, select, type M } from "gt-react";
 import {
   dispatchCommandPalette,
   isCommandPaletteMounted,
+  isCommandPalettePopupMounted,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import { overlayModeForCommand } from "../components/CommandPalette.logic";
@@ -37,7 +38,15 @@ const toggleOverlay =
     if (mode === null) return false;
     consume(event);
     if (event.repeat) return;
-    dispatchCommandPalette({ _tag: "ToggleMode", mode });
+    const eventWindow =
+      (isElementOfAnyWindow(event.target) ? event.target.ownerDocument.defaultView : null) ??
+      window;
+    const { open } = useCommandPaletteStore.getState();
+    dispatchCommandPalette({
+      _tag: "ToggleMode",
+      mode,
+      reopen: open && !isCommandPalettePopupMounted(eventWindow),
+    });
   };
 
 /**
@@ -80,6 +89,7 @@ export function installCommandPaletteCommands(
       when: isCommandPaletteShortcutEvent,
       onKeyDown: (event) => {
         if (event.key !== "Escape") return false;
+        if (!isCommandPalettePopupMounted(window)) return false;
         const { open, mode } = useCommandPaletteStore.getState();
         if (!open || mode === "command" || mode === "threads") return false;
         consume(event);
