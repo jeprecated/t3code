@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { threadErrorText, visibilityParentKey } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -9,14 +13,14 @@ import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
-import { PoppedOutThreadState } from "./ThreadPopoutHost";
+import { PoppedOutDraftState, PoppedOutThreadState } from "./ThreadPopoutHost";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import { useThreadPopout } from "../threadPopoutStore";
+import { useDraftPopout, useGroupPopout, useThreadPopout } from "../threadPopoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -96,8 +100,25 @@ export function ThreadRouteView({
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
-  // One view per thread: its own window has the chat, so this one offers the way back.
-  const poppedOut = useThreadPopout(serverThreadRef) !== undefined;
+  const draftThreadRef =
+    draftSession !== null
+      ? (draftSession.promotedTo ??
+        scopeThreadRef(draftSession.environmentId, draftSession.threadId))
+      : draftRedirect;
+  const canonicalThreadRef = serverThreadRef ?? draftThreadRef;
+  const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
+  const ownedGroupId =
+    serverThreadShell?.group?.id ??
+    draftSession?.group?.id ??
+    draftRedirectShell?.group?.id ??
+    null;
+  const groupPopout = useGroupPopout(ownedGroupId);
+  // One view per thread, and every thread of a popped-out group stays owned by its group window so
+  // switching threads inside that window never flips or reloads the main window.
+  const poppedOut = useThreadPopout(canonicalThreadRef) !== undefined || groupPopout !== undefined;
+  const draftPoppedOut =
+    useDraftPopout(draftId) !== undefined ||
+    (draftSession?.group?.id != null && groupPopout !== undefined);
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
@@ -148,7 +169,6 @@ export function ThreadRouteView({
     unlistedParentKey === null ? null : parseThreadKey(unlistedParentKey),
   );
   const hidingAnywhere = useAnyEnvironmentHiding();
-  const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
   const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
   // Cached detail can predate a tag or an archive, so while hiding an off-shell thread opens only
   // as the child of a loaded, visible parent (lineage never changes); anything else stays closed.
@@ -200,6 +220,10 @@ export function ThreadRouteView({
     ) {
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
       redirect = <Navigate to="/" replace />;
+    } else if (draftPoppedOut) {
+      view = <PoppedOutDraftState draftId={target.draftId} />;
+    } else if (draftSession && poppedOut && draftThreadRef) {
+      view = <PoppedOutThreadState threadRef={draftThreadRef} />;
     } else if (draftSession) {
       view = (
         <ChatView
@@ -216,6 +240,15 @@ export function ThreadRouteView({
       redirect = <Navigate to="/" replace />;
     } else if (draftRedirect && hidingAnywhere && draftRedirectShell === null) {
       // While hiding, a thread outside the live list is judged by the server route, unmounted here.
+      redirect = (
+        <Navigate
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(draftRedirect)}
+          replace
+        />
+      );
+    } else if (draftRedirect && poppedOut) {
+      view = <PoppedOutThreadState threadRef={draftRedirect} />;
       redirect = (
         <Navigate
           to="/$environmentId/$threadId"

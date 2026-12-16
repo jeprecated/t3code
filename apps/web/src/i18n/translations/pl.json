@@ -8702,7 +8702,29 @@
   "bce781677dec6069": "Nie udało się zarchiwizować wątku",
   "5e26a7ec14a66804": ["Usunąć wątek \\\"", ["title"], "\\\"?"],
   "58be89b53188dea6": "To trwale czyści historię konwersacji tego wątku.",
+  "3991729c29c3848b": "Pokaż płaską listę wątków",
+  "fdd25f84c8e0de20": "Grupuj według grup wątków",
+  "1b775ef0f934930b": ["Pokaż płaską listę wątków (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Grupuj według grup wątków (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Dodaj grupę do okna",
+  "1fe338fc7173159f": "Przenieś z okna",
+  "1ddd374e68bda674": ["Przenieś z ", ["window"]],
   "2713f967f437f01d": "Nie udało się usunąć wątku",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " grupy"],
+        "many": [["count"], " grup"],
+        "one": [["count"], " grupa"],
+        "other": [["count"], " grup"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Przełącz pasek boczny grupy",
+  "06d824749013e56a": "Nowy wątek w grupie",
+  "f9165a3feb1a71e1": "Brak innych grup",
   "2a75a0477e58f02c": ["Projekty: ", ["projects"]],
   "985e9f1dac7c604e": "Szukaj projektów",
   "c5411f9b4e5753a8": "Szukaj projektów...",
@@ -8800,6 +8822,17 @@
   "3cfff9baf0809826": "Prośba gościa",
   "fdfb7966ab932a7c": "Wymagane dane",
   "c14ef1651db95d7f": "Otwórz wątek",
+  "c23ecc6b1bc89ff8": ["Przełącz pasek boczny grupy (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "Nie wybrano wątku",
+  "9484b997a422a989": [
+    "Ten wątek jest otwarty w oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "3e526541b5087c06": "Przywróć grupę tutaj",
   "70bdebaa3d291d3b": "Wątek niedostępny",
   "f3de0e2fedbaace6": "Nie udało się wczytać tego wątku",
   "a351ebbdcf1a3f7a": "Ten wątek znajduje się w środowisku, z którym ta aplikacja nie jest połączona.",
@@ -9280,7 +9313,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9289,7 +9326,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9298,7 +9339,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9307,7 +9352,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -9557,6 +9606,7 @@
   "e33e526a47f7ef55": "Gałąź",
   "ab5f392a477e78d2": "Odrzuć szkic",
   "4764ea56fa675e1b": "Znajdź w wątku",
+  "51fbcc953565d1a5": "Otwórz grupę w osobnym oknie",
   "b0ee53f27b5d15c8": ["Nowy wątek na ", ["branch"]],
   "b57c98da94af259e": "Odepnij wątek",
   "2d8ddf92810b7fc5": "Przypnij wątek",
@@ -9580,6 +9630,7 @@
   "53f81ff92ff07943": "Identyfikator wątku",
   "875235e18aff9e7e": "Zarchiwizuj wątek",
   "22cdd22bba830acc": "Usuń",
+  "5cbf307659190dd6": "Przywróć grupę do głównego okna",
   "6ac6617c5cc58099": "Generowanie tytułu nie powiodło się.",
   "9c3335ce1b33fac4": "Nie udało się wygenerować ponownie tytułu wątku",
   "c08c99c7d9ab54c8": [
@@ -11927,6 +11978,40 @@
   "cf13d3cec58613fb": "Brak projektu",
   "7ac4455553fe632a": "Kontynuuj",
   "dbdefddd97dbdbac": "Przenieś wątek",
+  "c99634d60f5d40a5": "Odśwież karty Firefoksa",
+  "1f4972e242d19b87": "Porthole nie jest połączony z Firefoksem.",
+  "db483b410c47c925": "Karty Firefoksa (Porthole)",
+  "954f38877bb06080": "Nowa karta Firefoksa",
+  "22907d4be686e708": "Dołącz kartę Firefoksa",
+  "ef8bc0ebae9abfa0": "Zamknij kartę w Firefoksie",
+  "e51c968ce22b132a": "Twoja karta Firefoksa udostępniona przez Porthole",
+  "3a251b7855e1ebeb": "Firefox",
+  "7583efb23ef3cef4": "Nie można otworzyć karty Firefoksa",
+  "7a96a0d7b8947415": [
+    "Brak udostępnionych okien Firefoksa. Uruchom ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "porthole browser share"
+    },
+    " na",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ", aby udostępnić okno."
+  ],
+  "62d42685dbbcec26": [
+    "Brak udostępnionych okien Firefoksa. Uruchom ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "porthole browser share"
+    },
+    ", aby udostępnić okno."
+  ],
   "2eb5dc55455e0d27": "(pusta odpowiedź)",
   "afe99176d9110617": "Forkuj z tej odpowiedzi",
   "11fc20f20336b19a": "Odpowiedz na tę odpowiedź",
@@ -14737,7 +14822,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16583,7 +16678,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17359,7 +17461,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -18836,6 +18943,7 @@
   "2f33fd4ba878579a": "Kolejka: Wyślij pierwszą wiadomość w kolejce",
   "f86dc7ceaa1160a9": "Kolejka: Edytuj ostatnią wiadomość w kolejce",
   "7becdc6f3255bcdb": "Panel boczny: Przełącz",
+  "b1019e228c23c4af": "Pasek boczny: przełącz grupy wątków",
   "a18ad75272919742": "Ostatnie wątki: Następny",
   "ce5ca2a15e248983": "Ostatnie wątki: Poprzedni",
   "1f7a97cb2d7aeefd": "Nawigacja: Wstecz",
@@ -18972,6 +19080,7 @@
   "5e44213d3518a6cd": "beta grupa powiązane wątki panel boczny komputery dodaj do grupy przenieś do grupy organizuj uporządkuj według tematu projekty forki subagenci",
   "d15c3375b72fa1de": "Pokazuj wątki w folderach w dwóch wierszach: tytuł, a pod nim elementy, które umieścisz na karcie wątku na pasku bocznym w sekcji Wygląd.",
   "6601877529f4e924": "Wiersze folderów w dwóch liniach",
+  "c946d7ba5bc565f1": "Otwieraj wątek lub grupę wątków w osobnym oknie z menu tytułu lub menu kontekstowego.",
   "ce10c93218c1a0df": "Zabarwia grupę wątków i jej wątki kolorem ikony grupy.",
   "76d55f86413808ad": "Tło w kolorze grupy",
   "0fe6e693462795bc": "beta grupa wątków odcień kolor tło wyróżnienie pasek boczny tint colour background",
@@ -23089,7 +23198,9 @@
   "ed6d7d499e49f776": ", pracuje",
   "e2d530b6975f1016": "Ukryj powiadomienie o aktualizacji dostawcy",
   "3cef7762c22f5fb1": "Ukryj do zmiany stanu dostawcy",
+  "1cc35894442ab9d2": "Otwarto w osobnym oknie",
   "0d3c18666db35887": ["Działania dla grupy ", ["name"]],
+  "696885e9e5e92759": "Wróć do głównego okna",
   "e63f39d2dec63ede": "Odepnij grupę",
   "9f574222c0dc9b59": "Przypnij grupę",
   "d13b02f1d40e3334": "Otwórz grupę ponownie",
@@ -23097,7 +23208,14 @@
   "1a6b9a352e22522d": "Wybudź grupę",
   "4f6d4b853f5e7adc": "Odłóż grupę",
   "67f766e89d72d0c8": "Rozgrupuj wątki",
+  "fd3f23d69c14248f": "Uśpione",
+  "946196e49bad6204": "Dokończone",
+  "0a792febe10b2466": "Przywróć wszystko do głównego okna",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nowy wątek w grupie",
+  "14fdf7f8bff6ac85": "Otwórz w osobnym oknie",
+  "2cc2fbc252984d91": "Przenieś do okna",
+  "b91b15d9e74b590c": "Dodaj do okna",
   "3054a3b9fe618eeb": ["W grupie ", ["name"]],
   "689aaab6a2ebc383": ["Nowy wątek (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Ostatnie wyszukiwania",
@@ -24993,15 +25111,24 @@
   "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
   "7fb949a3145125c8": "Parowanie…",
   "d1f5354a78226035": "Ten wątek jest w osobnym oknie",
+  "5402e07b7c8c30ac": "Wróć do okna grupy",
   "8f854df0cff4fba4": "Przywróć tutaj",
+  "b13e9cb647d5fb6a": [
+    "Ten szkic jest otwarty w oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
   "42b160509203f90d": "Pokaż okno",
   "4e4aef4304d3d46b": "Wróć do głównego okna",
   "fdce7a834dd0dc4e": "Otwórz w osobnym oknie",
   "1fc9a5b50f2757e7": "Nie udało się otworzyć okna wątku",
+  "f97598ee6cb341e6": "Nie udało się otworzyć okna grupy",
   "9bcd5d376f71671d": "Ta karta przeglądarki jest w głównym oknie",
   "8d5cae422ef84b98": "Wróć do głównego okna, aby zobaczyć przeglądarkę",
   "33f48a29f21532b7": "Wątek: Otwórz w osobnym oknie",
-  "4d8fc9313e363b2d": "Otwórz wątek w osobnym oknie z menu jego tytułu lub menu pod prawym przyciskiem myszy.",
   "d5955ff43dc976f4": "Osobne okna wątków",
   "0419a86dcbff1088": "beta popout odłącz pływające osobne wątek okno",
   "1157f537c401b4c1": "Pokaż subagentów",

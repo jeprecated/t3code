@@ -29,8 +29,10 @@ import {
   RuntimeMode,
 } from "@t3tools/contracts";
 import {
+  canSnooze,
   effectiveSnoozed,
   isIndefiniteSnooze,
+  resolveSnoozePreset,
   snoozeWakeLabel,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
@@ -39,7 +41,13 @@ import {
   type BackgroundWorkStopRequest,
   isBackgroundWorkStopPending,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { useMarkThreadVisited, useThreadActions } from "../../hooks/useThreadActions";
+import {
+  ThreadSnoozeBlockedError,
+  useMarkThreadVisited,
+  useThreadActions,
+} from "../../hooks/useThreadActions";
+import { requestSnoozeTime, snoozePresetForCommand } from "../SnoozePrompt";
+import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { settleAndAdvance } from "../../settleAndAdvance";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
@@ -62,8 +70,8 @@ import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { getClientSettings } from "../../hooks/useSettings";
 import { eventDocument, useOwnerWindow } from "../../lib/ownerWindow";
-import { popOutThread, useReturnToMainWindow } from "../../threadPopoutActions";
-import { threadPopoutsSupported } from "../../threadPopoutStore";
+import { popOutThread, returnThreadToMainWindow } from "../../threadPopoutActions";
+import { findSingleThreadPopout, threadPopoutsSupported } from "../../threadPopoutStore";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -207,8 +215,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const navigate = useNavigate();
   const view = useOwnerWindow();
   const router = useRouter();
-  const { settleThread, pinThread, confirmAndUnpinThread, markThreadUnread } = useThreadActions();
-  const returnToMainWindow = useReturnToMainWindow();
+  const { settleThread, pinThread, confirmAndUnpinThread, markThreadUnread, snoozeThread } =
+    useThreadActions();
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const canTriageThread = !useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
@@ -333,6 +341,44 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     setUnsnoozingThreadKey((current) => (current === threadKey ? null : current));
   };
   const handleUnsnoozeActiveThreadStable = useStableCallback(handleUnsnoozeActiveThread);
+  // Keyboard snooze: wakes a snoozed thread; otherwise snoozes to the preset,
+  // or, with no preset, to the time chosen in the snooze prompt.
+  const snoozeActiveThreadFromShortcut = async (preset: SnoozePresetSetting | null) => {
+    if (!activeThreadRef || !activeThreadShell || !serverConfigLoaded) return;
+    if (activeThreadSnoozed) {
+      if (preset === null) await handleUnsnoozeActiveThread();
+      return;
+    }
+    const reportFailure = (error: unknown) =>
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: messages(msg("Failed to snooze thread")),
+          description: thrownErrorMessage(error, messages) ?? messages(msg("An error occurred.")),
+        }),
+      );
+    // Reject before opening the prompt rather than after a time is chosen.
+    if (!canSnooze(activeThreadShell, { now: new Date().toISOString() })) {
+      reportFailure(
+        new ThreadSnoozeBlockedError({
+          environmentId: activeThreadRef.environmentId,
+          threadId: activeThreadRef.threadId,
+        }),
+      );
+      return;
+    }
+    const threadRef = activeThreadRef;
+    const snoozedUntil =
+      preset === null
+        ? (await requestSnoozeTime(threadRef.environmentId, view.document))?.snoozedUntil
+        : resolveSnoozePreset(preset, new Date())?.snoozedUntil;
+    if (!snoozedUntil) return;
+    const result = await snoozeThread(threadRef, snoozedUntil);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportFailure(squashAtomCommandFailure(result));
+    }
+  };
+  const snoozeActiveThreadFromShortcutStable = useStableCallback(snoozeActiveThreadFromShortcut);
   const [restoringBranchThreadKeys, setRestoringBranchThreadKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -734,6 +780,13 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     };
+  const snoozeShortcut =
+    (preset: SnoozePresetSetting | null): NonNullable<ChatShortcutCommands["thread.snooze"]> =>
+    ({ event }) => {
+      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
+      if (event.repeat || !activeThreadShell) return;
+      void snoozeActiveThreadFromShortcutStable(preset);
+    };
   const shortcuts = {
     "thread.toggleRead": ({ event }) => {
       if (
@@ -777,7 +830,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         void handleUnsettleActiveThread();
         return;
       }
-      if (settleAndAdvance(activeThreadRef)) return;
+      if (settleAndAdvance(activeThreadRef, eventDocument(event).defaultView ?? undefined)) return;
       void settleThread(activeThreadRef).then(
         toastThreadActionFailure(messages(msg("Failed to settle thread"))),
       );
@@ -804,16 +857,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         ),
       );
     },
-    // In the main window it opens the thread's own window; in that window it is the way back.
+    // Matches the thread menu: pops the thread into its own window, or returns it from that window.
     "thread.popout": ({ event }) => {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
         return false;
       // An unsent draft has no thread to move.
       if (!threadPopoutsSupported || !activeThreadShell || !activeThreadRef) return false;
-      if (returnToMainWindow === null && !getClientSettings().threadPopoutWindowsEnabled)
-        return false;
+      const inOwnPopout = findSingleThreadPopout(activeThreadRef)?.window === view;
+      if (!inOwnPopout && !getClientSettings().threadPopoutWindowsEnabled) return false;
       if (event.repeat) return;
-      if (returnToMainWindow) returnToMainWindow();
+      if (inOwnPopout) returnThreadToMainWindow(router, activeThreadRef);
       else popOutThread(activeThreadRef, messages);
     },
     "thread.regenerateTitle": ({ event }) => {
@@ -830,6 +883,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         if (toast) toastManager.add(toast);
       });
     },
+    "thread.snooze": snoozeShortcut(null),
+    "thread.snooze.hour": snoozeShortcut(snoozePresetForCommand("thread.snooze.hour")),
+    "thread.snooze.threeHours": snoozeShortcut(snoozePresetForCommand("thread.snooze.threeHours")),
+    "thread.snooze.evening": snoozeShortcut(snoozePresetForCommand("thread.snooze.evening")),
+    "thread.snooze.tomorrow": snoozeShortcut(snoozePresetForCommand("thread.snooze.tomorrow")),
+    "thread.snooze.nextWeek": snoozeShortcut(snoozePresetForCommand("thread.snooze.nextWeek")),
   } satisfies ChatShortcutCommands;
   return {
     shortcuts,

@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { backgroundWorkOutputSource } from "@t3tools/client-runtime/state/thread-execution";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
@@ -27,7 +28,11 @@ import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { ScrollArea } from "../ui/scroll-area";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { BackgroundWorkStatus } from "./AgentElapsed";
-import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import {
+  CommandOutputPanel,
+  useBackgroundTaskOutput,
+  useCommandOutputStreaming,
+} from "./CommandOutputPanel";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
@@ -85,6 +90,14 @@ function BackgroundCommand({ command }: { command: string }) {
   );
 }
 
+/** Where a section's live output streams from: a running command row, or a background command by task. */
+type BackgroundWorkOutput =
+  | { readonly threadId: ThreadId; readonly itemId: TurnItemId }
+  | { readonly threadId: ThreadId; readonly taskId: string };
+
+const backgroundWorkOutputKey = (output: BackgroundWorkOutput) =>
+  "itemId" in output ? `item:${output.itemId}` : `task:${output.taskId}`;
+
 export function BackgroundWorkDetails(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -115,6 +128,7 @@ export function BackgroundWorkDetails(props: {
   const subagentsId = useId();
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
   const parentRef = scopeThreadRef(props.environmentId, props.threadId);
+  const streamsTaskOutput = useBackgroundTaskOutput(props.environmentId);
   const requests = useChildThreadInputs(open ? parentRef : null);
   const watches = props.tasks.filter(isPullRequestWatchTask);
   const sections = props.tasks
@@ -138,10 +152,23 @@ export function BackgroundWorkDetails(props: {
         : command
           ? gt({ context: "title of a background shell command" })`Command`
           : kindLabel(task.kind);
-      const outputItemId =
-        streamsOutput && item?.type === "command_execution" && item.status === "running"
-          ? item.id
-          : undefined;
+      // The row this section resolved streams its own output; otherwise a provider-listed command
+      // without one (Claude's background Bash) is read by task id.
+      const runningRow =
+        item?.type === "command_execution" && item.status === "running" ? item : undefined;
+      const source = runningRow ? undefined : backgroundWorkOutputSource(task, props.turnItems);
+      const output: BackgroundWorkOutput | undefined = runningRow
+        ? streamsOutput
+          ? {
+              threadId: task.sourceThreadId ?? runningRow.threadId ?? props.threadId,
+              itemId: runningRow.id,
+            }
+          : undefined
+        : source?.kind === "item" && streamsOutput
+          ? { threadId: source.threadId ?? props.threadId, itemId: source.itemId }
+          : source?.kind === "task" && streamsTaskOutput
+            ? { threadId: props.threadId, taskId: source.taskId }
+            : undefined;
       const agent = task.kind === "subagent" && item?.type === "subagent" ? item : undefined;
       const childThreadId =
         task.kind === "subagent" ? (task.childThreadId ?? agent?.childThreadId) : undefined;
@@ -156,7 +183,7 @@ export function BackgroundWorkDetails(props: {
         command,
         commandAsTitle: !!command && !describedApart,
         title,
-        outputItemId,
+        output,
         childThreadId,
         agent,
         addsToLine,
@@ -181,27 +208,31 @@ export function BackgroundWorkDetails(props: {
     .sort((a, b) => Number(!!b.action) - Number(!!a.action));
   const other = sections.filter((row) => row.task.kind !== "subagent");
   const [only] = props.tasks.length === 1 ? sections : [];
-  const [outputSeenFor, setOutputSeenFor] = useState<TurnItemId | null>(null);
+  const [outputSeenFor, setOutputSeenFor] = useState<string | null>(null);
+  const onlyOutputKey = only?.output === undefined ? undefined : backgroundWorkOutputKey(only.output);
   // Only the output says whether a running command has printed anything, so watch it until the
   // first text arrives, then stop. A silent command sends nothing after the first frame.
-  const probedItemId =
-    only && !only.addsToLine && only.outputItemId !== outputSeenFor ? only.outputItemId : undefined;
+  const probedKey =
+    only && !only.addsToLine && onlyOutputKey !== outputSeenFor ? onlyOutputKey : undefined;
+  const probedOutput = probedKey ? only?.output : undefined;
   const probe = useEnvironmentQuery<CommandOutputView, unknown>(
-    only && probedItemId
-      ? orchestrationEnvironment.v2.commandOutput({
-          environmentId: props.environmentId,
-          input: {
-            threadId: only.task.sourceThreadId ?? only.item?.threadId ?? props.threadId,
-            itemId: probedItemId,
-          },
-        })
-      : null,
+    probedOutput === undefined
+      ? null
+      : "itemId" in probedOutput
+        ? orchestrationEnvironment.v2.commandOutput({
+            environmentId: props.environmentId,
+            input: { threadId: probedOutput.threadId, itemId: probedOutput.itemId },
+          })
+        : orchestrationEnvironment.v2.backgroundTaskOutput({
+            environmentId: props.environmentId,
+            input: { threadId: probedOutput.threadId, taskId: probedOutput.taskId },
+          }),
   );
-  if (probedItemId && probe.data && probe.data.output.text.length > 0) {
-    setOutputSeenFor(probedItemId);
+  if (probedKey && probe.data && probe.data.output.text.length > 0) {
+    setOutputSeenFor(probedKey);
   }
   const repeatsLine =
-    !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
+    !!only && !only.addsToLine && (!onlyOutputKey || onlyOutputKey !== outputSeenFor);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
@@ -279,7 +310,7 @@ export function BackgroundWorkDetails(props: {
                   other.every((row) => row.task.kind === "command") ? gt`Commands` : gt`Tasks`
                 }
               >
-                {other.map(({ task, title, command, commandAsTitle, outputItemId, item }) => {
+                {other.map(({ task, title, command, commandAsTitle, output, item }) => {
                   const status = (
                     <BackgroundWorkStatus
                       label={
@@ -306,7 +337,7 @@ export function BackgroundWorkDetails(props: {
                           {status}
                         </div>
                       ) : null}
-                      {command || outputItemId ? (
+                      {command || output ? (
                         <div className="overflow-hidden rounded-lg border border-border bg-code text-xs">
                           {command ? (
                             <div className="flex items-baseline gap-2 bg-foreground/5 px-3 py-1.5">
@@ -320,7 +351,7 @@ export function BackgroundWorkDetails(props: {
                               {commandAsTitle ? status : null}
                             </div>
                           ) : null}
-                          {outputItemId ? (
+                          {output ? (
                             <div
                               role="region"
                               aria-label={m(msg("Output"))}
@@ -328,8 +359,7 @@ export function BackgroundWorkDetails(props: {
                             >
                               <CommandOutputPanel
                                 environmentId={props.environmentId}
-                                threadId={task.sourceThreadId ?? item?.threadId ?? props.threadId}
-                                itemId={outputItemId}
+                                {...output}
                                 resizable={props.tasks.length > 1 ? "compact" : "full"}
                               />
                             </div>
