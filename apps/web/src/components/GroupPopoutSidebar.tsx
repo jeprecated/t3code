@@ -2198,7 +2198,7 @@ export function GroupPopoutSidebar(props: {
           <ul
             ref={attachSidebarTree}
             aria-label={listLabel}
-            className="flex min-h-full flex-col gap-0.5"
+            className="flex flex-1 flex-col gap-0.5"
             data-group-popout-sidebar-list={popoutKey}
           >
             {!showGroupedSections ? (
