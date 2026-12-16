@@ -68,7 +68,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
-import { isPopoutRouter } from "../threadPopoutStore";
+import { isGroupPoppedOut, isPopoutRouter, isSingleThreadPoppedOut } from "../threadPopoutStore";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useClientSettings } from "./useSettings";
@@ -760,7 +760,15 @@ export function useThreadActions() {
       currentRouteThreadRef?.threadId === threadRef.threadId &&
       currentRouteThreadRef.environmentId === threadRef.environmentId;
     const fallbackThreadId = getFallbackThreadIdAfterDelete({
-      threads,
+      threads: isPopoutRouter(router)
+        ? threads
+        : threads.filter((candidate) => {
+            const candidateRef = scopeThreadRef(candidate.environmentId, candidate.id);
+            return (
+              !isSingleThreadPoppedOut(candidateRef) &&
+              !(candidate.group != null && isGroupPoppedOut(candidate.group.id))
+            );
+          }),
       deletedThreadId: threadRef.threadId,
       deletedThreadIds,
       sortOrder: sidebarThreadSortOrder,

@@ -20,7 +20,7 @@ import {
 import type { AppRouter } from "./router";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
 
-export const POPOUT_WINDOWS_STORAGE_KEY = "t3code:popout-windows:v1";
+const POPOUT_WINDOWS_STORAGE_KEY = "t3code:popout-windows:v1";
 
 const PersistedThreadPopoutSchema = Schema.Struct({
   kind: Schema.Literal("thread"),
@@ -1234,7 +1234,7 @@ export async function restoreGroupsPopout(
  * Opens one or more thread groups in a single pop-out window with a sidebar locked to those
  * groups, or raises the existing window when called with a single already-open group.
  */
-export async function openGroupsPopout(
+async function openGroupsPopout(
   groups: ReadonlyArray<ThreadGroup>,
   initialTarget: GroupPopoutTarget | null,
   loadGroupPopout: () => Promise<typeof import("./components/threadPopoutGroup")>,

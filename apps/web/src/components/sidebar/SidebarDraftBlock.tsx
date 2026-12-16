@@ -318,6 +318,7 @@ export function useSidebarDrafts(
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
   groupFilter?: string | ReadonlySet<string> | null,
+  excludeGroupIds?: ReadonlySet<string> | null,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
   const [frozenRoute, setFrozenRoute] = useState<{
     routeDraftId: string | null;
@@ -337,6 +338,14 @@ export function useSidebarDrafts(
           if (session.group?.id !== groupFilter) continue;
         } else if (groupFilter !== undefined && groupFilter !== null) {
           if (!session.group || !groupFilter.has(session.group.id)) continue;
+        }
+        if (
+          excludeGroupIds !== undefined &&
+          excludeGroupIds !== null &&
+          session.group != null &&
+          excludeGroupIds.has(session.group.id)
+        ) {
+          continue;
         }
         if (
           scopedProjectKeys !== null &&

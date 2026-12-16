@@ -742,7 +742,8 @@ export function GroupPopoutSidebar(props: {
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const groupTintEnabled = useClientSettings((s) => s.sidebarThreadGroupTint);
   const sidebarWorkingShelfEnabled = useClientSettings((s) => s.sidebarWorkingShelfEnabled);
-  const workingShelfEnabled = !groupByGroups && sidebarWorkingShelfEnabled;
+  const showGroupedSections = groupByGroups && groups.length > 1;
+  const workingShelfEnabled = !showGroupedSections && sidebarWorkingShelfEnabled;
   const [inboxReturns] = useState(() => createInboxReturnTracker());
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
@@ -856,7 +857,7 @@ export function GroupPopoutSidebar(props: {
     delegatedUnderParent,
     serverConfigs,
     clockKey,
-    ignoreGroups: !groupByGroups,
+    ignoreGroups: !showGroupedSections,
     workingShelfEnabled,
     isWorking: workingShelfEnabled ? inboxObservation.isWorking : undefined,
     inboxReturnAt: workingShelfEnabled ? inboxObservation.returnedAt : undefined,
@@ -872,7 +873,7 @@ export function GroupPopoutSidebar(props: {
     workingRouteThreadKey: activeThreadKey,
     parkedRouteThreadKey: activeThreadKey,
     settledLimit: settledThreads.length,
-    ignoreGroups: !groupByGroups,
+    ignoreGroups: !showGroupedSections,
     isListedSettled: () => true,
     unloadedSettledCount: 0,
   });
@@ -892,7 +893,7 @@ export function GroupPopoutSidebar(props: {
   const groupSections = groups.map((group) => {
     const groupMembers = members.filter((member) => member.group?.id === group.id);
     const sectionPartition =
-      groups.length === 1 && groupByGroups
+      groups.length === 1
         ? fullPartition
         : partitionGroupMembers({
             members: groupMembers,
@@ -916,7 +917,7 @@ export function GroupPopoutSidebar(props: {
     };
   });
 
-  const orderedActiveMembers = groupByGroups
+  const orderedActiveMembers = showGroupedSections
     ? groupSections.flatMap((section) => [...section.pinnedThreads, ...section.activeThreads])
     : [
         ...fullPartition.pinnedThreads,
@@ -1212,16 +1213,11 @@ export function GroupPopoutSidebar(props: {
       threadRefByRowKey.set(rowKey, ref);
     }
   };
-  if (!groupByGroups) {
+  if (!showGroupedSections) {
     pushDraftIds(listedDraftIds);
     pushThreads(fullPartition.pinnedThreads);
     pushThreads(fullPartition.activeThreads);
     pushThreads(shelves.visibleWorkingThreads);
-  } else if (groupSections.length === 1) {
-    const onlySection = groupSections[0]!;
-    pushDrafts(onlySection.group.id);
-    pushThreads(onlySection.pinnedThreads);
-    pushThreads(onlySection.activeThreads);
   } else {
     for (const section of groupSections) {
       const collapsed = collapsedGroupIds.has(section.group.id);
@@ -1269,7 +1265,7 @@ export function GroupPopoutSidebar(props: {
     if (target.kind !== "server") return;
     const targetKey = scopedThreadKey(target.threadRef);
     if (
-      !groupByGroups &&
+      !showGroupedSections &&
       fullPartition.workingThreads.some((t) => threadShellKey(t) === targetKey)
     ) {
       setWorkingShelfExpanded(true);
@@ -1374,7 +1370,7 @@ export function GroupPopoutSidebar(props: {
   });
 
   const handleToggleGroupsShortcut = useStableCallback((event: KeyboardEvent) => {
-    if (event.repeat) return false;
+    if (event.repeat || groups.length <= 1) return false;
     event.preventDefault();
     event.stopPropagation();
     onToggleGroupByGroups();
@@ -2000,11 +1996,6 @@ export function GroupPopoutSidebar(props: {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
-              <GroupByToggleButton
-                groupByGroups={groupByGroups}
-                shortcutLabel={toggleGroupsShortcutLabel}
-                onToggle={onToggleGroupByGroups}
-              />
               <AddGroupMenuButton availableGroups={availableGroups} onAddGroup={onAddGroup} />
               {singleSection.destinations.length > 1 ? (
                 <Menu>
@@ -2067,7 +2058,7 @@ export function GroupPopoutSidebar(props: {
                 group={singleSection.group}
                 groupMembers={singleSection.groupMembers}
                 pinnedThreads={singleSection.pinnedThreads}
-                activeThreads={singleSection.activeThreads}
+                activeThreads={[...singleSection.activeThreads, ...workingThreads]}
                 snoozedThreads={singleSection.snoozedThreads}
                 settledThreads={singleSection.settledThreads}
                 destinations={singleSection.destinations}
@@ -2210,14 +2201,10 @@ export function GroupPopoutSidebar(props: {
             className="flex min-h-full flex-col gap-0.5"
             data-group-popout-sidebar-list={popoutKey}
           >
-            {!groupByGroups || singleSection ? (
+            {!showGroupedSections ? (
               <>
                 <SidebarDraftBlock
-                  draftIds={
-                    groupByGroups && singleSection
-                      ? (listedDraftIdsByGroup.get(singleSection.group.id) ?? EMPTY_DRAFT_IDS)
-                      : listedDraftIds
-                  }
+                  draftIds={listedDraftIds}
                   routeDraftComposer={routeDraftComposer}
                   terminalLabels={draftTerminalLabels}
                   jumpLabelByDraftId={draftJumpLabelById}
@@ -2231,24 +2218,12 @@ export function GroupPopoutSidebar(props: {
                   onDraftContextMenu={handleDraftContextMenu}
                   onFileDropDraft={handleDraftFileDrop}
                 />
-                {(groupByGroups && singleSection
-                  ? singleSection.pinnedThreads
-                  : fullPartition.pinnedThreads
-                ).map((thread) => renderThreadRow(thread, "pinned"))}
-                {(groupByGroups && singleSection
-                  ? singleSection.pinnedThreads
-                  : fullPartition.pinnedThreads
-                ).length > 0 &&
-                (groupByGroups && singleSection
-                  ? singleSection.activeThreads
-                  : fullPartition.activeThreads
-                ).length > 0 ? (
+                {fullPartition.pinnedThreads.map((thread) => renderThreadRow(thread, "pinned"))}
+                {fullPartition.pinnedThreads.length > 0 &&
+                fullPartition.activeThreads.length > 0 ? (
                   <li aria-hidden className="mx-2.5 my-1 h-px list-none bg-sidebar-border/60" />
                 ) : null}
-                {(groupByGroups && singleSection
-                  ? singleSection.activeThreads
-                  : fullPartition.activeThreads
-                ).map((thread) => renderThreadRow(thread, "active"))}
+                {fullPartition.activeThreads.map((thread) => renderThreadRow(thread, "active"))}
               </>
             ) : (
               groupSections.map((section) => {

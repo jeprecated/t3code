@@ -27,7 +27,7 @@ function areShortcutModifierStatesEqual(
   );
 }
 
-function createShortcutModifierStore(ignoreEditable: boolean, view: Window = window) {
+function createShortcutModifierStore(ignoreEditable: boolean, view?: Window) {
   let state = EMPTY_SHORTCUT_MODIFIER_STATE;
   const listeners = new Set<() => void>();
   let stopTracking: (() => void) | null = null;
@@ -62,17 +62,19 @@ function createShortcutModifierStore(ignoreEditable: boolean, view: Window = win
     if (ignoreEditable && isEditableFocused(event.target)) onResetEvent();
   };
   const startTracking = () => {
-    view.addEventListener("focusin", onFocus);
-    view.addEventListener("keydown", onKeyboardEvent, true);
-    view.addEventListener("keyup", onKeyboardEvent, true);
-    view.addEventListener("paste", onResetEvent, true);
-    view.addEventListener("blur", onResetEvent);
+    const target = view ?? globalThis.window;
+    if (!target) return () => {};
+    target.addEventListener("focusin", onFocus);
+    target.addEventListener("keydown", onKeyboardEvent, true);
+    target.addEventListener("keyup", onKeyboardEvent, true);
+    target.addEventListener("paste", onResetEvent, true);
+    target.addEventListener("blur", onResetEvent);
     return () => {
-      view.removeEventListener("focusin", onFocus);
-      view.removeEventListener("keydown", onKeyboardEvent, true);
-      view.removeEventListener("keyup", onKeyboardEvent, true);
-      view.removeEventListener("paste", onResetEvent, true);
-      view.removeEventListener("blur", onResetEvent);
+      target.removeEventListener("focusin", onFocus);
+      target.removeEventListener("keydown", onKeyboardEvent, true);
+      target.removeEventListener("keyup", onKeyboardEvent, true);
+      target.removeEventListener("paste", onResetEvent, true);
+      target.removeEventListener("blur", onResetEvent);
       heldModifierCodes.clear();
       state = EMPTY_SHORTCUT_MODIFIER_STATE;
     };
