@@ -90,7 +90,12 @@ describe("thread find store", () => {
     setup();
     const popoutWindow = {} as Window;
     const popoutKey = "env-1:thread-2";
-    const popout = { key: popoutKey, threadRef: otherRef, window: popoutWindow } as ThreadPopout;
+    const popout = {
+      kind: "thread",
+      key: popoutKey,
+      threadRef: otherRef,
+      window: popoutWindow,
+    } as ThreadPopout;
     useThreadPopoutStore.setState({ popouts: [popout] });
     openThreadFindOnQuery(threadKey, { query: "main" });
     openThreadFindOnQuery(popoutKey, { query: "popout" });

@@ -54,7 +54,7 @@ import {
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
-import { useThreadPopoutStore } from "./threadPopoutStore";
+import { activePopoutThreadKey, useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
@@ -250,11 +250,22 @@ function startThreadOverlayRetention(router: AppRouter): void {
   };
   router.subscribe("onResolved", retain);
   useThreadPopoutStore.subscribe((next, previous) => {
-    if (next.popouts.length >= previous.popouts.length) return;
+    if (next.popouts === previous.popouts) return;
+    const nextActiveKeys = new Set(
+      next.popouts.flatMap((popout) => {
+        const key = activePopoutThreadKey(popout);
+        return key === null ? [] : [key];
+      }),
+    );
+    let dismissed = false;
     for (const popout of previous.popouts) {
-      if (!next.popouts.includes(popout)) dismissChatOverlays(popout.key);
+      const prevKey = activePopoutThreadKey(popout);
+      if (prevKey !== null && !nextActiveKeys.has(prevKey)) {
+        dismissChatOverlays(prevKey);
+        dismissed = true;
+      }
     }
-    retain();
+    if (dismissed || next.popouts.length < previous.popouts.length) retain();
   });
 }
 

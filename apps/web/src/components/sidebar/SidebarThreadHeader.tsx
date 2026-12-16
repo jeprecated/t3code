@@ -18,6 +18,7 @@ import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
+  groupToggle?: ReactNode;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -36,6 +37,7 @@ export interface SidebarThreadHeaderProps {
 
 export function SidebarThreadHeader({
   hasProjects,
+  groupToggle,
   projectScope,
   onNewThread,
   newThreadDisabled,
@@ -129,6 +131,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        {!isSearching ? groupToggle : null}
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
@@ -159,12 +162,14 @@ export function SidebarThreadHeader({
 export function SidebarHeaderIconButton({
   label,
   tooltip = label,
+  isActive,
   className,
   children,
   ...rest
 }: {
   label: string;
   tooltip?: ReactNode;
+  isActive?: boolean | undefined;
   className?: string | undefined;
   children?: ReactNode;
 } & Omit<
@@ -177,6 +182,7 @@ export function SidebarHeaderIconButton({
         <SidebarMenuButton
           size="icon"
           type="button"
+          {...(isActive !== undefined ? { isActive } : {})}
           aria-label={label}
           {...rest}
           className={cn("relative size-7 shrink-0 not-pointer-fine:overflow-visible", className)}

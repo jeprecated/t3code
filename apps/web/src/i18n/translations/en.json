@@ -7791,7 +7791,27 @@
   "bce781677dec6069": "Failed to archive thread",
   "5e26a7ec14a66804": ["Delete thread \"", ["title"], "\"?"],
   "58be89b53188dea6": "This permanently clears conversation history for this thread.",
+  "3991729c29c3848b": "Show flat thread list",
+  "fdd25f84c8e0de20": "Group by thread group",
+  "1b775ef0f934930b": ["Show flat thread list (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Group by thread group (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Add group to window",
+  "1fe338fc7173159f": "Move from window",
+  "1ddd374e68bda674": ["Move from ", ["window"]],
   "2713f967f437f01d": "Failed to delete thread",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " group"],
+        "other": [["count"], " groups"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Toggle group sidebar",
+  "06d824749013e56a": "New thread in group",
+  "f9165a3feb1a71e1": "No other groups",
   "2a75a0477e58f02c": ["Projects: ", ["projects"]],
   "985e9f1dac7c604e": "Search projects",
   "c5411f9b4e5753a8": "Search projects...",
@@ -7887,6 +7907,17 @@
   "3cfff9baf0809826": "Guest request",
   "fdfb7966ab932a7c": "Input needed",
   "c14ef1651db95d7f": "Open thread",
+  "c23ecc6b1bc89ff8": ["Toggle group sidebar (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "No thread selected",
+  "9484b997a422a989": [
+    "This thread is open in the ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " window"
+  ],
+  "3e526541b5087c06": "Return group here",
   "70bdebaa3d291d3b": "Thread unavailable",
   "f3de0e2fedbaace6": "Could not load this thread",
   "a351ebbdcf1a3f7a": "This thread is on an environment this app is not connected to.",
@@ -8245,7 +8276,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8254,7 +8289,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8485,6 +8524,7 @@
   "e33e526a47f7ef55": "Branch",
   "ab5f392a477e78d2": "Discard draft",
   "4764ea56fa675e1b": "Find in thread",
+  "51fbcc953565d1a5": "Pop out group into window",
   "b0ee53f27b5d15c8": ["New thread on ", ["branch"]],
   "b57c98da94af259e": "Unpin thread",
   "2d8ddf92810b7fc5": "Pin thread",
@@ -8508,6 +8548,7 @@
   "53f81ff92ff07943": "Thread ID",
   "875235e18aff9e7e": "Archive thread",
   "22cdd22bba830acc": "Delete",
+  "5cbf307659190dd6": "Return group to main window",
   "6ac6617c5cc58099": "Title generation failed.",
   "9c3335ce1b33fac4": "Failed to regenerate thread title",
   "c08c99c7d9ab54c8": [
@@ -13384,7 +13425,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -15057,7 +15108,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15089,10 +15147,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15780,7 +15852,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -17173,6 +17254,7 @@
   "2f33fd4ba878579a": "Queue: Send First Queued Message",
   "f86dc7ceaa1160a9": "Queue: Edit Last Queued Message",
   "7becdc6f3255bcdb": "Sidebar: Toggle",
+  "b1019e228c23c4af": "Sidebar: Toggle Thread Groups",
   "a18ad75272919742": "Recent Threads: Next",
   "ce5ca2a15e248983": "Recent Threads: Previous",
   "1f7a97cb2d7aeefd": "Navigation: Back",
@@ -17307,6 +17389,7 @@
   "5e44213d3518a6cd": "beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents",
   "d15c3375b72fa1de": "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
   "6601877529f4e924": "Two-line folder rows",
+  "c946d7ba5bc565f1": "Open a thread or thread group in its own window, from its title or right-click menu.",
   "ce10c93218c1a0df": "Tint a thread group and its threads with the group's icon color.",
   "76d55f86413808ad": "Group color background",
   "0fe6e693462795bc": "beta thread group tint colour background highlight sidebar",
@@ -21210,7 +21293,9 @@
   "ed6d7d499e49f776": ", working",
   "e2d530b6975f1016": "Dismiss provider update notice",
   "3cef7762c22f5fb1": "Dismiss until provider status changes",
+  "1cc35894442ab9d2": "Open in its own window",
   "0d3c18666db35887": ["Group actions for ", ["name"]],
+  "696885e9e5e92759": "Return to main window",
   "e63f39d2dec63ede": "Unpin group",
   "9f574222c0dc9b59": "Pin group",
   "d13b02f1d40e3334": "Reopen group",
@@ -21218,7 +21303,14 @@
   "1a6b9a352e22522d": "Wake group",
   "4f6d4b853f5e7adc": "Snooze group",
   "67f766e89d72d0c8": "Ungroup threads",
+  "fd3f23d69c14248f": "Snoozed",
+  "946196e49bad6204": "Settled",
+  "0a792febe10b2466": "Return all to main window",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "New thread in group",
+  "14fdf7f8bff6ac85": "Pop out into window",
+  "2cc2fbc252984d91": "Move to window",
+  "b91b15d9e74b590c": "Add to window",
   "3054a3b9fe618eeb": ["In group ", ["name"]],
   "689aaab6a2ebc383": ["New thread (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Recent searches",
@@ -23016,15 +23108,24 @@
   "cf60d69dc03bf548": "This route changed or was removed while pairing.",
   "7fb949a3145125c8": "Pairing…",
   "d1f5354a78226035": "This thread is in its own window",
+  "5402e07b7c8c30ac": "Return to group window",
   "8f854df0cff4fba4": "Bring back here",
+  "b13e9cb647d5fb6a": [
+    "This draft is open in the ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " window"
+  ],
   "42b160509203f90d": "Show window",
   "4e4aef4304d3d46b": "Return to main window",
   "fdce7a834dd0dc4e": "Pop out into window",
   "1fc9a5b50f2757e7": "Could not open the thread window",
+  "f97598ee6cb341e6": "Could not open the group window",
   "9bcd5d376f71671d": "This browser tab is in the main window",
   "8d5cae422ef84b98": "Return to main window to view browser",
   "33f48a29f21532b7": "Thread: Pop Out into Window",
-  "4d8fc9313e363b2d": "Open a thread in its own window, from its title or right-click menu.",
   "d5955ff43dc976f4": "Thread pop-out windows",
   "0419a86dcbff1088": "beta popout pop out detach floating standalone thread window",
   "1157f537c401b4c1": "Show subagents",
@@ -23351,7 +23452,22 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ]
 }

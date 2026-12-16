@@ -1,0 +1,261 @@
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  EnvironmentId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+  type AssistantCitation,
+  type ThreadGroup,
+} from "@t3tools/contracts";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { shallow } from "zustand/shallow";
+
+import { DraftId } from "./composerDraftStore";
+import { selectGroupPopoutDraftIds } from "./threadPopoutActions";
+import {
+  activePopoutThreadKey,
+  activePopoutThreadRef,
+  addGroupToPopout,
+  closeGroupPopoutWindow,
+  closeThreadPopout,
+  findGroupPopout,
+  findSingleThreadPopout,
+  isSingleThreadPoppedOut,
+  isThreadPoppedOut,
+  removeGroupFromPopout,
+  setGroupPopoutGrouped,
+  setGroupPopoutTarget,
+  showThreadPopoutCitation,
+  threadPopoutWindow,
+  useThreadPopoutStore,
+  type GroupThreadPopout,
+  type SingleThreadPopout,
+} from "./threadPopoutStore";
+
+const envId = EnvironmentId.make("env-1");
+const threadA = scopeThreadRef(envId, ThreadId.make("thread-a"));
+const threadB = scopeThreadRef(envId, ThreadId.make("thread-b"));
+const threadC = scopeThreadRef(envId, ThreadId.make("thread-c"));
+const draftThreadRef = scopeThreadRef(envId, ThreadId.make("draft-thread-1"));
+const draftId = DraftId.make("draft-1");
+const groupOne: ThreadGroup = { id: "group-1", name: "Hill Climb" };
+const groupTwo: ThreadGroup = { id: "group-2", name: "3D Printing" };
+const groupThree: ThreadGroup = { id: "group-3", name: "Scheduled Jobs" };
+
+function makeFakeWindow(): Window {
+  return {
+    closed: false,
+    close: vi.fn(),
+    document: { hasFocus: () => false },
+  } as unknown as Window;
+}
+
+function makeSinglePopout(ref = threadA): SingleThreadPopout {
+  return {
+    kind: "thread",
+    key: scopedThreadKey(ref),
+    name: `t3-thread-popout:${ref.threadId}`,
+    threadRef: ref,
+    window: makeFakeWindow(),
+    chat: {} as HTMLElement,
+    popups: {} as HTMLElement,
+    ChatView: (() => null) as unknown as SingleThreadPopout["ChatView"],
+    stopMirroringStyles: vi.fn(),
+  };
+}
+
+function makeGroupPopout(
+  options: {
+    readonly key?: string;
+    readonly groups?: ReadonlyArray<ThreadGroup>;
+    readonly activeTarget?: GroupThreadPopout["activeTarget"];
+  } = {},
+): GroupThreadPopout {
+  return {
+    kind: "group",
+    key: options.key ?? "thread-groups:1",
+    name: `t3-group-popout:${options.key ?? "1"}`,
+    groups: options.groups ?? [groupOne],
+    activeTarget: options.activeTarget ?? { kind: "server", threadRef: threadA },
+    groupByGroups: true,
+    isFullscreen: false,
+    window: makeFakeWindow(),
+    chat: {} as HTMLElement,
+    popups: {} as HTMLElement,
+    ChatView: (() => null) as unknown as GroupThreadPopout["ChatView"],
+    GroupPopoutSidebar: (() => null) as unknown as GroupThreadPopout["GroupPopoutSidebar"],
+    stopMirroringStyles: vi.fn(),
+  };
+}
+
+const citationFor = (ref = threadA): AssistantCitation => ({
+  version: 1,
+  environmentId: ref.environmentId,
+  threadId: ref.threadId,
+  messageId: MessageId.make("msg-1"),
+  text: "quoted text",
+  start: 0,
+  end: 11,
+  prefix: "",
+  suffix: "",
+});
+
+afterEach(() => {
+  useThreadPopoutStore.setState({ popouts: [], citations: {}, workingKey: null });
+});
+
+describe("threadPopoutStore group ownership", () => {
+  it("tracks canonical ownership across draft targets, server target switches, and close", () => {
+    const groupPopout = makeGroupPopout({
+      activeTarget: { kind: "draft", draftId, threadRef: draftThreadRef },
+    });
+    useThreadPopoutStore.setState({ popouts: [groupPopout], citations: {}, workingKey: null });
+
+    expect(activePopoutThreadRef(groupPopout)).toEqual(draftThreadRef);
+    expect(isThreadPoppedOut(draftThreadRef)).toBe(true);
+    expect(threadPopoutWindow(draftThreadRef)).toBe(groupPopout.window);
+    expect(isSingleThreadPoppedOut(draftThreadRef)).toBe(false);
+    expect(isThreadPoppedOut(threadA)).toBe(false);
+
+    setGroupPopoutTarget(groupPopout.key, { kind: "server", threadRef: threadA });
+    expect(isThreadPoppedOut(draftThreadRef)).toBe(false);
+    expect(isThreadPoppedOut(threadA)).toBe(true);
+    expect(threadPopoutWindow(threadA)).toBe(groupPopout.window);
+
+    showThreadPopoutCitation(threadA, { citation: citationFor(threadA), activation: "act-a" });
+    setGroupPopoutTarget(groupPopout.key, { kind: "server", threadRef: threadB });
+    expect(isThreadPoppedOut(threadA)).toBe(false);
+    expect(useThreadPopoutStore.getState().citations[scopedThreadKey(threadA)]).toBeUndefined();
+    expect(isThreadPoppedOut(threadB)).toBe(true);
+
+    showThreadPopoutCitation(threadB, { citation: citationFor(threadB), activation: "act-b" });
+    closeGroupPopoutWindow(groupPopout.key);
+    expect(isThreadPoppedOut(threadB)).toBe(false);
+    expect(useThreadPopoutStore.getState().citations[scopedThreadKey(threadB)]).toBeUndefined();
+    expect(useThreadPopoutStore.getState().popouts).toHaveLength(0);
+  });
+
+  it("gives a standalone pop-out precedence over a group pop-out pointing at the same thread", () => {
+    const groupPopout = makeGroupPopout({ activeTarget: { kind: "server", threadRef: threadA } });
+    const singlePopout = makeSinglePopout(threadA);
+    useThreadPopoutStore.setState({
+      popouts: [groupPopout, singlePopout],
+      citations: {},
+      workingKey: null,
+    });
+
+    expect(findSingleThreadPopout(threadA)).toBe(singlePopout);
+    expect(isSingleThreadPoppedOut(threadA)).toBe(true);
+    expect(threadPopoutWindow(threadA)).toBe(singlePopout.window);
+
+    showThreadPopoutCitation(threadA, { citation: citationFor(threadA), activation: "act-1" });
+    closeThreadPopout(threadA);
+
+    expect(findSingleThreadPopout(threadA)).toBeUndefined();
+    expect(isThreadPoppedOut(threadA)).toBe(true);
+    expect(threadPopoutWindow(threadA)).toBe(groupPopout.window);
+    expect(useThreadPopoutStore.getState().citations[scopedThreadKey(threadA)]?.activation).toBe(
+      "act-1",
+    );
+  });
+
+  it("moves groups atomically between pop-out windows without double-mounting and keeps remaining groups open", () => {
+    const win1 = makeGroupPopout({
+      key: "thread-groups:1",
+      groups: [groupOne, groupTwo],
+      activeTarget: { kind: "server", threadRef: threadB },
+    });
+    const win2 = makeGroupPopout({
+      key: "thread-groups:2",
+      groups: [groupThree],
+      activeTarget: { kind: "server", threadRef: threadC },
+    });
+    useThreadPopoutStore.setState({ popouts: [win1, win2], citations: {}, workingKey: win1.key });
+
+    const keyB = scopedThreadKey(threadB);
+    const ownersObservedDuringTransfer: number[] = [];
+    const unsubscribe = useThreadPopoutStore.subscribe((state) => {
+      ownersObservedDuringTransfer.push(
+        state.popouts.filter((popout) => activePopoutThreadKey(popout) === keyB).length,
+      );
+    });
+
+    // Moving groupTwo while active in multi-group win1 into win2 switches win1 atomically so threadB is never double-owned.
+    expect(
+      addGroupToPopout(win2.key, groupTwo, {
+        target: { kind: "server", threadRef: threadB },
+        sourceNextTarget: { kind: "server", threadRef: threadA },
+      }),
+    ).toBe(true);
+    unsubscribe();
+    expect(ownersObservedDuringTransfer).toEqual([1]);
+    expect(useThreadPopoutStore.getState().popouts).toHaveLength(2);
+    expect(findGroupPopout(groupOne.id)?.key).toBe(win1.key);
+    expect(findGroupPopout(groupTwo.id)?.key).toBe(win2.key);
+    expect(threadPopoutWindow(threadA)).toBe(win1.window);
+    expect(threadPopoutWindow(threadB)).toBe(win2.window);
+    expect(win1.window.close).not.toHaveBeenCalled();
+
+    // Toggling flat vs grouped sidebar mode stays isolated per window.
+    setGroupPopoutGrouped(win2.key, false);
+    expect(findGroupPopout(groupOne.id)?.groupByGroups).toBe(true);
+    expect(findGroupPopout(groupTwo.id)?.groupByGroups).toBe(false);
+
+    // Moving the last remaining group out of win1 into win2 closes win1 atomically.
+    expect(
+      addGroupToPopout(win2.key, groupOne, { target: { kind: "server", threadRef: threadA } }),
+    ).toBe(true);
+    expect(useThreadPopoutStore.getState().popouts).toHaveLength(1);
+    expect(win1.window.close).toHaveBeenCalledOnce();
+    expect(useThreadPopoutStore.getState().workingKey).toBeNull();
+    expect(threadPopoutWindow(threadA)).toBe(win2.window);
+
+    // Removing groupOne keeps win2 open with groupThree and groupTwo and switches activeTarget synchronously.
+    removeGroupFromPopout(win2.key, groupOne.id, { kind: "server", threadRef: threadB });
+    expect(useThreadPopoutStore.getState().popouts).toHaveLength(1);
+    expect(findGroupPopout(groupOne.id)).toBeUndefined();
+    expect(isThreadPoppedOut(threadA)).toBe(false);
+    expect(threadPopoutWindow(threadB)).toBe(win2.window);
+
+    // Removing the remaining groups closes win2 on the last removal.
+    removeGroupFromPopout(win2.key, groupTwo.id, { kind: "server", threadRef: threadC });
+    expect(win2.window.close).not.toHaveBeenCalled();
+    removeGroupFromPopout(win2.key, groupThree.id);
+    expect(useThreadPopoutStore.getState().popouts).toHaveLength(0);
+    expect(win2.window.close).toHaveBeenCalledOnce();
+  });
+
+  it("returns shallow-equal draft snapshots for non-empty unsent group drafts", () => {
+    const draftsByKey = {
+      "draft-1": {
+        environmentId: envId,
+        projectId: ProjectId.make("project-1"),
+        threadId: ThreadId.make("draft-thread-1"),
+        createdAt: "2026-01-01T00:00:00Z",
+        group: groupOne,
+        promotedTo: null,
+      },
+      "draft-2": {
+        environmentId: envId,
+        projectId: ProjectId.make("project-1"),
+        threadId: ThreadId.make("draft-thread-2"),
+        createdAt: "2026-01-02T00:00:00Z",
+        group: groupTwo,
+        promotedTo: null,
+      },
+      "draft-promoted": {
+        environmentId: envId,
+        projectId: ProjectId.make("project-1"),
+        threadId: ThreadId.make("draft-thread-3"),
+        createdAt: "2026-01-03T00:00:00Z",
+        group: groupOne,
+        promotedTo: threadA,
+      },
+    };
+
+    const first = selectGroupPopoutDraftIds(draftsByKey, [groupOne.id, groupTwo.id]);
+    const second = selectGroupPopoutDraftIds(draftsByKey, [groupOne.id, groupTwo.id]);
+    expect(first).toEqual([DraftId.make("draft-2"), DraftId.make("draft-1")]);
+    expect(shallow(first, second)).toBe(true);
+  });
+});

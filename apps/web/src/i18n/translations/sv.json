@@ -7868,7 +7868,27 @@
   "bce781677dec6069": "Det gick inte att arkivera tråden",
   "5e26a7ec14a66804": ["Ta bort tråden ”", ["title"], "”?"],
   "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
+  "3991729c29c3848b": "Visa platt trådlista",
+  "fdd25f84c8e0de20": "Gruppera efter trådgrupp",
+  "1b775ef0f934930b": ["Visa platt trådlista (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Gruppera efter trådgrupp (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Lägg till grupp i fönster",
+  "1fe338fc7173159f": "Flytta från fönster",
+  "1ddd374e68bda674": ["Flytta från ", ["window"]],
   "2713f967f437f01d": "Det gick inte att ta bort tråden",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " grupp"],
+        "other": [["count"], " grupper"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Växla gruppsidofält",
+  "06d824749013e56a": "Ny tråd i gruppen",
+  "f9165a3feb1a71e1": "Inga andra grupper",
   "2a75a0477e58f02c": ["Projekt: ", ["projects"]],
   "985e9f1dac7c604e": "Sök projekt",
   "c5411f9b4e5753a8": "Sök projekt...",
@@ -7964,6 +7984,16 @@
   "3cfff9baf0809826": "Gästbegäran",
   "fdfb7966ab932a7c": "Input behövs",
   "c14ef1651db95d7f": "Öppna tråd",
+  "c23ecc6b1bc89ff8": ["Växla gruppsidofält (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "Ingen tråd vald",
+  "9484b997a422a989": [
+    "Den här tråden är öppen i fönstret ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3e526541b5087c06": "Hämta tillbaka gruppen hit",
   "70bdebaa3d291d3b": "Tråden är inte tillgänglig",
   "f3de0e2fedbaace6": "Det gick inte att läsa in den här tråden",
   "a351ebbdcf1a3f7a": "Den här tråden finns i en miljö som den här appen inte är ansluten till.",
@@ -8322,7 +8352,11 @@
           [
             "term",
             "select",
-            { "cr": "ändringsbegäran", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "ändringsbegäran",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8331,7 +8365,11 @@
           [
             "term",
             "select",
-            { "cr": "ändringsbegäranden", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "ändringsbegäranden",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8581,6 +8619,7 @@
   "e33e526a47f7ef55": "Gren",
   "ab5f392a477e78d2": "Kasta utkast",
   "4764ea56fa675e1b": "Sök i tråden",
+  "51fbcc953565d1a5": "Öppna gruppen i eget fönster",
   "b0ee53f27b5d15c8": ["Ny tråd på ", ["branch"]],
   "b57c98da94af259e": "Lossa tråd",
   "2d8ddf92810b7fc5": "Fäst tråd",
@@ -8604,6 +8643,7 @@
   "53f81ff92ff07943": "Tråd-ID",
   "875235e18aff9e7e": "Arkivera tråd",
   "22cdd22bba830acc": "Ta bort",
+  "5cbf307659190dd6": "Återgå med gruppen till huvudfönstret",
   "6ac6617c5cc58099": "Titelgenereringen misslyckades.",
   "9c3335ce1b33fac4": "Det gick inte att generera om trådens titel",
   "c08c99c7d9ab54c8": [
@@ -13531,7 +13571,17 @@
   "ec4bf0bce12d6b9c": "Länkar...",
   "3e42814d5a07cf27": "Länka",
   "2fa87a620c5db1e0": "Länka pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " vill merga in i ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " vill merga in i ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Kunde inte spara underhållaråtkomst",
   "0132728080519974": [
     "Kunde inte kopiera länken till ",
@@ -15182,7 +15232,14 @@
   "90084d8fffa782d8": "Länkad av dig",
   "d7ed527e069220cf": "Skapad från den här tråden",
   "8f6d43742110dd63": "Länkad av agenten",
-  "a3d03da7c8b9912e": ["länkad", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "länkad",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Hittad i stacken",
   "edd5611a96a67013": "Avfärdad",
   "3d6039f3e56f6448": "Väntar på värdens status",
@@ -15214,10 +15271,24 @@
   "5f029a6440de2840": "Länkade objekt är inte tillgängliga",
   "f4c3f09d10b451b3": "Trådens miljö är inte tillgänglig.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " länkad"], "other": [["count"], " länkade"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " länkad"],
+        "other": [["count"], " länkade"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " öppen"], "other": [["count"], " öppna"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " öppen"],
+        "other": [["count"], " öppna"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Bevakar: agenten vaknar när kontrollerna är klara, någon kommenterar eller grenen får konflikter",
   "15a560968264b0ed": "Öppna",
@@ -15896,7 +15967,16 @@
   "e05df18a60c4310e": "Delad policy",
   "1a242d5421628927": "Styr om bakgrundsarbete får köras efter att ett prenumererat intervall har utlösts.",
   "77fdf9a4e5c0285d": "Uppdatera status för fjärrgrenar i bakgrunden.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "sekund", "other": "sekunder" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "sekund",
+        "other": "sekunder"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall för leverantörshälsa",
   "bae66b38e31db722": "Uppdatera leverantörernas tillgänglighet, versioner och autentiseringsstatus. Uppdateringar av modellkatalogen följer leverantörens uppdateringskontroller.",
   "4105164e21ea3baf": "Strömövervakning av värd",
@@ -17284,6 +17364,7 @@
   "2f33fd4ba878579a": "Kö: skicka första köade meddelandet",
   "f86dc7ceaa1160a9": "Kö: redigera senaste köade meddelandet",
   "7becdc6f3255bcdb": "Sidofält: växla",
+  "b1019e228c23c4af": "Sidopanel: växla trådgrupper",
   "a18ad75272919742": "Senaste trådar: nästa",
   "ce5ca2a15e248983": "Senaste trådar: föregående",
   "1f7a97cb2d7aeefd": "Navigering: bakåt",
@@ -17418,6 +17499,7 @@
   "5e44213d3518a6cd": "beta grupp relaterade trådar sidofält datorer lägg till i grupp flytta till grupp organisera efter ämne projekt förgreningar subagenter",
   "d15c3375b72fa1de": "Visa trådar i mappar på två rader: rubriken och därunder de objekt du placerar på sidofältets trådkort under Utseende.",
   "6601877529f4e924": "Mapprader på två rader",
+  "c946d7ba5bc565f1": "Öppna en tråd eller trådgrupp i ett eget fönster från titel- eller högerklicksmenyn.",
   "ce10c93218c1a0df": "Tonar en trådgrupp och dess trådar med gruppikonens färg.",
   "76d55f86413808ad": "Gruppfärg som bakgrund",
   "0fe6e693462795bc": "beta trådgrupp ton färg bakgrund markering sidofält tint colour background",
@@ -21366,7 +21448,9 @@
   "ed6d7d499e49f776": ", arbetar",
   "e2d530b6975f1016": "Stäng meddelandet om leverantörsuppdatering",
   "3cef7762c22f5fb1": "Stäng tills leverantörsstatusen ändras",
+  "1cc35894442ab9d2": "Öppen i ett eget fönster",
   "0d3c18666db35887": ["Gruppåtgärder för ", ["name"]],
+  "696885e9e5e92759": "Återgå till huvudfönstret",
   "e63f39d2dec63ede": "Lossa grupp",
   "9f574222c0dc9b59": "Fäst grupp",
   "d13b02f1d40e3334": "Öppna gruppen igen",
@@ -21374,7 +21458,14 @@
   "1a6b9a352e22522d": "Väck grupp",
   "4f6d4b853f5e7adc": "Pausa grupp",
   "67f766e89d72d0c8": "Dela upp gruppen",
+  "fd3f23d69c14248f": "Snoozade",
+  "946196e49bad6204": "Klara",
+  "0a792febe10b2466": "Återför alla till huvudfönstret",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Ny tråd i gruppen",
+  "14fdf7f8bff6ac85": "Öppna i eget fönster",
+  "2cc2fbc252984d91": "Flytta till fönster",
+  "b91b15d9e74b590c": "Lägg till i fönster",
   "3054a3b9fe618eeb": ["I gruppen ", ["name"]],
   "689aaab6a2ebc383": ["Ny tråd (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Senaste sökningar",
@@ -23150,15 +23241,23 @@
   "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen.",
   "7fb949a3145125c8": "Parkopplar…",
   "d1f5354a78226035": "Den här tråden är i ett eget fönster",
+  "5402e07b7c8c30ac": "Återgå till gruppfönstret",
   "8f854df0cff4fba4": "Hämta tillbaka hit",
+  "b13e9cb647d5fb6a": [
+    "Det här utkastet är öppet i fönstret ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "42b160509203f90d": "Visa fönster",
   "4e4aef4304d3d46b": "Återgå till huvudfönstret",
   "fdce7a834dd0dc4e": "Öppna i eget fönster",
   "1fc9a5b50f2757e7": "Det gick inte att öppna trådfönstret",
+  "f97598ee6cb341e6": "Det gick inte att öppna gruppfönstret",
   "9bcd5d376f71671d": "Den här webbläsarfliken finns i huvudfönstret",
   "8d5cae422ef84b98": "Återgå till huvudfönstret för att visa webbläsaren",
   "33f48a29f21532b7": "Tråd: öppna i eget fönster",
-  "4d8fc9313e363b2d": "Öppna en tråd i ett eget fönster från titelmenyn eller högerklicksmenyn.",
   "d5955ff43dc976f4": "Fristående trådfönster",
   "0419a86dcbff1088": "beta popout lossa flytande fristående tråd fönster",
   "1157f537c401b4c1": "Visa subagenter",
@@ -23492,7 +23591,20 @@
   "a0a40e4f3b7652dd": ["Poster i ", ["label"]],
   "6bfbb7478e35f0f6": "ordlistan",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ]
 }

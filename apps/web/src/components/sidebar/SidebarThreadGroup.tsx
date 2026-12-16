@@ -36,6 +36,8 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
+  SquareArrowDownLeftIcon,
+  SquareArrowOutUpRightIcon,
   SquarePenIcon,
   Undo2Icon,
   UngroupIcon,
@@ -260,6 +262,11 @@ export function SidebarThreadGroup(props: {
   /** Read when the menu opens: the projects and machines a new thread in the group can start in. */
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
+  canPopout?: boolean | undefined;
+  isPoppedOut?: boolean | undefined;
+  onPopout?: (() => void) | undefined;
+  popoutWindows?: ReadonlyArray<{ readonly key: string; readonly label: string }> | undefined;
+  onAddToPopoutWindow?: ((popoutKey: string) => void) | undefined;
   tint: ProjectIconColor | undefined;
 }) {
   const gt = useGT();
@@ -392,6 +399,12 @@ export function SidebarThreadGroup(props: {
         >
           {group.name}
         </SharedTooltipTrigger>
+        {props.isPoppedOut ? (
+          <SquareArrowOutUpRightIcon
+            aria-label={gt`Open in its own window`}
+            className="size-3 shrink-0 text-icon-muted"
+          />
+        ) : null}
         {sharedWake ? (
           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
             <ClockIcon className="size-3" />
@@ -499,6 +512,30 @@ export function SidebarThreadGroup(props: {
               <T>New thread in group</T>
             </MenuItem>
           )}
+          {props.canPopout && props.onPopout ? (
+            <MenuItem onClick={props.onPopout}>
+              {props.isPoppedOut ? <SquareArrowDownLeftIcon /> : <SquareArrowOutUpRightIcon />}
+              {props.isPoppedOut ? <T>Return to main window</T> : <T>Pop out into window</T>}
+            </MenuItem>
+          ) : null}
+          {props.canPopout &&
+          props.onAddToPopoutWindow &&
+          props.popoutWindows &&
+          props.popoutWindows.length > 0 ? (
+            <MenuSub>
+              <MenuSubTrigger>
+                <SquareArrowOutUpRightIcon />
+                {props.isPoppedOut ? <T>Move to window</T> : <T>Add to window</T>}
+              </MenuSubTrigger>
+              <MenuSubPopup>
+                {props.popoutWindows.map((win) => (
+                  <MenuItem key={win.key} onClick={() => props.onAddToPopoutWindow?.(win.key)}>
+                    {win.label}
+                  </MenuItem>
+                ))}
+              </MenuSubPopup>
+            </MenuSub>
+          ) : null}
           <MenuSeparator />
           {pinnable ? (
             <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>

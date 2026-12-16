@@ -7992,7 +7992,27 @@
   "bce781677dec6069": "Thread konnte nicht archiviert werden",
   "5e26a7ec14a66804": ["Thread „", ["title"], "“ löschen?"],
   "58be89b53188dea6": "Dadurch wird der Gesprächsverlauf dieses Threads dauerhaft gelöscht.",
+  "3991729c29c3848b": "Flache Thread-Liste anzeigen",
+  "fdd25f84c8e0de20": "Nach Thread-Gruppe gruppieren",
+  "1b775ef0f934930b": ["Flache Thread-Liste anzeigen (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Nach Thread-Gruppe gruppieren (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Gruppe zum Fenster hinzufügen",
+  "1fe338fc7173159f": "Aus Fenster verschieben",
+  "1ddd374e68bda674": ["Aus ", ["window"], " verschieben"],
   "2713f967f437f01d": "Thread konnte nicht gelöscht werden",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Gruppe"],
+        "other": [["count"], " Gruppen"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Gruppenseitenleiste umschalten",
+  "06d824749013e56a": "Neuer Thread in Gruppe",
+  "f9165a3feb1a71e1": "Keine weiteren Gruppen",
   "2a75a0477e58f02c": ["Projekte: ", ["projects"]],
   "985e9f1dac7c604e": "Projekte durchsuchen",
   "c5411f9b4e5753a8": "Projekte durchsuchen...",
@@ -8089,6 +8109,17 @@
   "3cfff9baf0809826": "Gastanfrage",
   "fdfb7966ab932a7c": "Eingabe nötig",
   "c14ef1651db95d7f": "Thread öffnen",
+  "c23ecc6b1bc89ff8": ["Gruppenseitenleiste umschalten (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "Kein Thread ausgewählt",
+  "9484b997a422a989": [
+    "Dieser Thread ist im Fenster „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ geöffnet"
+  ],
+  "3e526541b5087c06": "Gruppe hierher zurückholen",
   "70bdebaa3d291d3b": "Thread nicht verfügbar",
   "f3de0e2fedbaace6": "Dieser Thread konnte nicht geladen werden",
   "a351ebbdcf1a3f7a": "Dieser Thread liegt in einer Umgebung, mit der diese App nicht verbunden ist.",
@@ -8694,6 +8725,7 @@
   "e33e526a47f7ef55": "Branch",
   "ab5f392a477e78d2": "Entwurf verwerfen",
   "4764ea56fa675e1b": "Im Thread suchen",
+  "51fbcc953565d1a5": "Gruppe in eigenem Fenster öffnen",
   "b0ee53f27b5d15c8": ["Neuer Thread auf ", ["branch"]],
   "b57c98da94af259e": "Thread loslösen",
   "2d8ddf92810b7fc5": "Thread anheften",
@@ -8717,6 +8749,7 @@
   "53f81ff92ff07943": "Thread-ID",
   "875235e18aff9e7e": "Thread archivieren",
   "22cdd22bba830acc": "Löschen",
+  "5cbf307659190dd6": "Gruppe zurück zum Hauptfenster",
   "6ac6617c5cc58099": "Titelerzeugung fehlgeschlagen.",
   "9c3335ce1b33fac4": "Thread-Titel konnte nicht neu erzeugt werden",
   "c08c99c7d9ab54c8": [
@@ -13744,7 +13777,17 @@
   "ec4bf0bce12d6b9c": "Wird verknüpft...",
   "3e42814d5a07cf27": "Verknüpfen",
   "2fa87a620c5db1e0": "Pull Request verknüpfen",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " möchte mergen in ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " möchte mergen in ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Maintainer-Zugriff konnte nicht gespeichert werden",
   "0132728080519974": [
     [
@@ -15316,7 +15359,14 @@
   "90084d8fffa782d8": "Von dir verknüpft",
   "d7ed527e069220cf": "Aus diesem Thread erstellt",
   "8f6d43742110dd63": "Vom Agenten verknüpft",
-  "a3d03da7c8b9912e": ["verknüpft", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "verknüpft",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Im Stack gefunden",
   "edd5611a96a67013": "Verworfen",
   "3d6039f3e56f6448": "Warte auf Status des Hosts",
@@ -15345,10 +15395,24 @@
   "5f029a6440de2840": "Verknüpfte Elemente nicht verfügbar",
   "f4c3f09d10b451b3": "Die Umgebung des Threads ist nicht verfügbar.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " verknüpft"], "other": [["count"], " verknüpft"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpft"],
+        "other": [["count"], " verknüpft"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " offen"], "other": [["count"], " offen"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offen"],
+        "other": [["count"], " offen"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Beobachtet: Der Agent wird geweckt, wenn Checks fertig sind, jemand kommentiert oder der Branch Konflikte hat",
   "15a560968264b0ed": "Öffnen",
@@ -16045,7 +16109,16 @@
   "e05df18a60c4310e": "Gemeinsame Richtlinie",
   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Sekunde",
+        "other": "Sekunden"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall für Anbieterzustand",
   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
   "4105164e21ea3baf": "Energiemonitor des Hosts",
@@ -17464,6 +17537,7 @@
   "2f33fd4ba878579a": "Warteschlange: Erste eingereihte Nachricht senden",
   "f86dc7ceaa1160a9": "Warteschlange: Letzte eingereihte Nachricht bearbeiten",
   "7becdc6f3255bcdb": "Seitenleiste: Umschalten",
+  "b1019e228c23c4af": "Seitenleiste: Thread-Gruppen umschalten",
   "a18ad75272919742": "Letzte Threads: Nächster",
   "ce5ca2a15e248983": "Letzte Threads: Vorheriger",
   "1f7a97cb2d7aeefd": "Navigation: Zurück",
@@ -17598,6 +17672,7 @@
   "5e44213d3518a6cd": "beta gruppe zusammengehörige threads seitenleiste rechner zur Gruppe hinzufügen in Gruppe verschieben organisieren nach Thema Projekte Forks Subagenten",
   "d15c3375b72fa1de": "Ordner-Threads in zwei Zeilen anzeigen: der Titel, darunter die Elemente, die du in „Darstellung“ auf der Thread-Karte der Seitenleiste platzierst.",
   "6601877529f4e924": "Zweizeilige Ordnerzeilen",
+  "c946d7ba5bc565f1": "Öffne einen Thread oder eine Thread-Gruppe in einem eigenen Fenster, über das Titel- oder Rechtsklickmenü.",
   "ce10c93218c1a0df": "Eine Thread-Gruppe und ihre Threads in der Farbe des Gruppensymbols einfärben.",
   "76d55f86413808ad": "Gruppenfarbe als Hintergrund",
   "0fe6e693462795bc": "beta thread gruppe tönung farbe hintergrund hervorhebung seitenleiste tint colour background",
@@ -21563,7 +21638,9 @@
   "ed6d7d499e49f776": ", arbeitet",
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
   "3cef7762c22f5fb1": "Ausblenden, bis sich der Anbieterstatus ändert",
+  "1cc35894442ab9d2": "In eigenem Fenster geöffnet",
   "0d3c18666db35887": ["Gruppenaktionen für ", ["name"]],
+  "696885e9e5e92759": "Zurück zum Hauptfenster",
   "e63f39d2dec63ede": "Gruppe loslösen",
   "9f574222c0dc9b59": "Gruppe anheften",
   "d13b02f1d40e3334": "Gruppe wieder öffnen",
@@ -21571,7 +21648,14 @@
   "1a6b9a352e22522d": "Gruppe reaktivieren",
   "4f6d4b853f5e7adc": "Gruppe zurückstellen",
   "67f766e89d72d0c8": "Gruppierung aufheben",
+  "fd3f23d69c14248f": "Zurückgestellt",
+  "946196e49bad6204": "Erledigt",
+  "0a792febe10b2466": "Alle zurück zum Hauptfenster",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Neuer Thread in Gruppe",
+  "14fdf7f8bff6ac85": "In eigenem Fenster öffnen",
+  "2cc2fbc252984d91": "In Fenster verschieben",
+  "b91b15d9e74b590c": "Zu Fenster hinzufügen",
   "3054a3b9fe618eeb": ["In Gruppe ", ["name"]],
   "689aaab6a2ebc383": ["Neuer Thread (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Letzte Suchanfragen",
@@ -23385,15 +23469,24 @@
   "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
   "7fb949a3145125c8": "Wird gekoppelt…",
   "d1f5354a78226035": "Dieser Thread ist in einem eigenen Fenster",
+  "5402e07b7c8c30ac": "Zurück zum Gruppenfenster",
   "8f854df0cff4fba4": "Hierher zurückholen",
+  "b13e9cb647d5fb6a": [
+    "Dieser Entwurf ist im Fenster „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "“ geöffnet"
+  ],
   "42b160509203f90d": "Fenster anzeigen",
   "4e4aef4304d3d46b": "Zurück zum Hauptfenster",
   "fdce7a834dd0dc4e": "In eigenem Fenster öffnen",
   "1fc9a5b50f2757e7": "Das Thread-Fenster konnte nicht geöffnet werden",
+  "f97598ee6cb341e6": "Das Gruppenfenster konnte nicht geöffnet werden",
   "9bcd5d376f71671d": "Dieser Browser-Tab befindet sich im Hauptfenster",
   "8d5cae422ef84b98": "Zurück zum Hauptfenster, um den Browser anzuzeigen",
   "33f48a29f21532b7": "Thread: In eigenem Fenster öffnen",
-  "4d8fc9313e363b2d": "Öffne einen Thread in einem eigenen Fenster, über sein Titel- oder Rechtsklickmenü.",
   "d5955ff43dc976f4": "Thread-Pop-out-Fenster",
   "0419a86dcbff1088": "beta popout ablösen schwebend eigenständig thread fenster",
   "1157f537c401b4c1": "Subagenten anzeigen",
@@ -23726,7 +23819,20 @@
   "a0a40e4f3b7652dd": [["label"], ": Einträge"],
   "6bfbb7478e35f0f6": "Wörterbuch",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ]
 }

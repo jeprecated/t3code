@@ -3,16 +3,36 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 /** Snapshots the thread after `threadRef` in the list; the returned function navigates there. */
 type PlanAdvanceToNextThread = (threadRef: ScopedThreadRef) => () => void;
 
-let registeredPlanner: PlanAdvanceToNextThread | null = null;
+const planners = new WeakMap<Window, PlanAdvanceToNextThread>();
+let fallbackPlanner: PlanAdvanceToNextThread | null = null;
 
-export function registerAdvanceToNextThread(planner: PlanAdvanceToNextThread): () => void {
-  registeredPlanner = planner;
+function resolveView(view: Window | undefined): Window | undefined {
+  return view ?? (typeof globalThis.window === "undefined" ? undefined : globalThis.window);
+}
+
+export function registerAdvanceToNextThread(
+  planner: PlanAdvanceToNextThread,
+  view?: Window,
+): () => void {
+  const target = resolveView(view);
+  if (target) {
+    planners.set(target, planner);
+    return () => {
+      if (planners.get(target) === planner) planners.delete(target);
+    };
+  }
+  fallbackPlanner = planner;
   return () => {
-    if (registeredPlanner === planner) registeredPlanner = null;
+    if (fallbackPlanner === planner) fallbackPlanner = null;
   };
 }
 
-/** Null means no sidebar is mounted to supply the list order. */
-export function planAdvanceToNextThread(threadRef: ScopedThreadRef): (() => void) | null {
-  return registeredPlanner?.(threadRef) ?? null;
+/** Null means no sidebar is mounted in `view` to supply the list order. */
+export function planAdvanceToNextThread(
+  threadRef: ScopedThreadRef,
+  view?: Window,
+): (() => void) | null {
+  const target = resolveView(view);
+  const planner = target ? planners.get(target) : fallbackPlanner;
+  return planner?.(threadRef) ?? null;
 }

@@ -62,8 +62,8 @@ import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { getClientSettings } from "../../hooks/useSettings";
 import { eventDocument, useOwnerWindow } from "../../lib/ownerWindow";
-import { popOutThread, useReturnToMainWindow } from "../../threadPopoutActions";
-import { threadPopoutsSupported } from "../../threadPopoutStore";
+import { popOutThread, returnThreadToMainWindow } from "../../threadPopoutActions";
+import { findSingleThreadPopout, threadPopoutsSupported } from "../../threadPopoutStore";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -208,7 +208,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const view = useOwnerWindow();
   const router = useRouter();
   const { settleThread, pinThread, confirmAndUnpinThread, markThreadUnread } = useThreadActions();
-  const returnToMainWindow = useReturnToMainWindow();
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const canTriageThread = !useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
@@ -777,7 +776,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         void handleUnsettleActiveThread();
         return;
       }
-      if (settleAndAdvance(activeThreadRef)) return;
+      if (settleAndAdvance(activeThreadRef, eventDocument(event).defaultView ?? undefined)) return;
       void settleThread(activeThreadRef).then(
         toastThreadActionFailure(messages(msg("Failed to settle thread"))),
       );
@@ -804,16 +803,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         ),
       );
     },
-    // In the main window it opens the thread's own window; in that window it is the way back.
+    // Matches the thread menu: pops the thread into its own window, or returns it from that window.
     "thread.popout": ({ event }) => {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
         return false;
       // An unsent draft has no thread to move.
       if (!threadPopoutsSupported || !activeThreadShell || !activeThreadRef) return false;
-      if (returnToMainWindow === null && !getClientSettings().threadPopoutWindowsEnabled)
-        return false;
+      const inOwnPopout = findSingleThreadPopout(activeThreadRef)?.window === view;
+      if (!inOwnPopout && !getClientSettings().threadPopoutWindowsEnabled) return false;
       if (event.repeat) return;
-      if (returnToMainWindow) returnToMainWindow();
+      if (inOwnPopout) returnThreadToMainWindow(router, activeThreadRef);
       else popOutThread(activeThreadRef, messages);
     },
     "thread.regenerateTitle": ({ event }) => {

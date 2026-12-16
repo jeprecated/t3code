@@ -7930,7 +7930,27 @@
   "bce781677dec6069": "Falha ao arquivar a thread",
   "5e26a7ec14a66804": ["Excluir a thread \"", ["title"], "\"?"],
   "58be89b53188dea6": "Isso apaga permanentemente o histórico de conversa desta thread.",
+  "3991729c29c3848b": "Mostrar lista simples de threads",
+  "fdd25f84c8e0de20": "Agrupar por grupo de threads",
+  "1b775ef0f934930b": ["Mostrar lista simples de threads (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Agrupar por grupo de threads (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Adicionar grupo à janela",
+  "1fe338fc7173159f": "Mover da janela",
+  "1ddd374e68bda674": ["Mover de ", ["window"]],
   "2713f967f437f01d": "Falha ao excluir a thread",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " grupo"],
+        "other": [["count"], " grupos"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Alternar barra lateral do grupo",
+  "06d824749013e56a": "Nova thread no grupo",
+  "f9165a3feb1a71e1": "Nenhum outro grupo",
   "2a75a0477e58f02c": ["Projetos: ", ["projects"]],
   "985e9f1dac7c604e": "Pesquisar projetos",
   "c5411f9b4e5753a8": "Pesquisar projetos...",
@@ -8026,6 +8046,16 @@
   "3cfff9baf0809826": "Pedido de convidado",
   "fdfb7966ab932a7c": "Resposta necessária",
   "c14ef1651db95d7f": "Abrir thread",
+  "c23ecc6b1bc89ff8": ["Alternar barra lateral do grupo (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "Nenhuma thread selecionada",
+  "9484b997a422a989": [
+    "Esta thread está aberta na janela de ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3e526541b5087c06": "Trazer grupo para cá",
   "70bdebaa3d291d3b": "Thread indisponível",
   "f3de0e2fedbaace6": "Não foi possível carregar este thread",
   "a351ebbdcf1a3f7a": "Esta thread está em um ambiente ao qual este app não está conectado.",
@@ -8416,7 +8446,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitação de alteração",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8425,7 +8459,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitações de alteração",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8663,6 +8701,7 @@
   "e33e526a47f7ef55": "Branch",
   "ab5f392a477e78d2": "Descartar rascunho",
   "4764ea56fa675e1b": "Localizar na thread",
+  "51fbcc953565d1a5": "Abrir grupo em janela separada",
   "b0ee53f27b5d15c8": ["Nova thread em ", ["branch"]],
   "b57c98da94af259e": "Desafixar thread",
   "2d8ddf92810b7fc5": "Fixar thread",
@@ -8686,6 +8725,7 @@
   "53f81ff92ff07943": "ID da thread",
   "875235e18aff9e7e": "Arquivar thread",
   "22cdd22bba830acc": "Excluir",
+  "5cbf307659190dd6": "Voltar grupo para a janela principal",
   "6ac6617c5cc58099": "Falha ao gerar o título.",
   "9c3335ce1b33fac4": "Falha ao gerar novamente o título da thread",
   "c08c99c7d9ab54c8": [
@@ -13633,7 +13673,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quer mesclar em ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15285,7 +15335,14 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15318,10 +15375,24 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculado"],
+        "other": [["count"], " vinculados"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aberto"],
+        "other": [["count"], " abertos"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16011,7 +16082,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -17412,6 +17492,7 @@
   "2f33fd4ba878579a": "Fila: enviar primeira mensagem da fila",
   "f86dc7ceaa1160a9": "Fila: editar última mensagem da fila",
   "7becdc6f3255bcdb": "Barra lateral: alternar",
+  "b1019e228c23c4af": "Barra lateral: alternar grupos de threads",
   "a18ad75272919742": "Threads recentes: próxima",
   "ce5ca2a15e248983": "Threads recentes: anterior",
   "1f7a97cb2d7aeefd": "Navegação: voltar",
@@ -17546,6 +17627,7 @@
   "5e44213d3518a6cd": "beta grupo threads relacionadas barra lateral máquinas adicionar ao grupo mover para o grupo organizar por assunto tema projetos forks subagentes",
   "d15c3375b72fa1de": "Mostra as threads das pastas em duas linhas: o título e, abaixo, os itens que você coloca no cartão de thread da barra lateral em Aparência.",
   "6601877529f4e924": "Linhas de pasta em duas linhas",
+  "c946d7ba5bc565f1": "Abra uma thread ou um grupo de threads em sua própria janela pelo menu do título ou pelo clique direito.",
   "ce10c93218c1a0df": "Tinge um grupo de threads e suas threads com a cor do ícone do grupo.",
   "76d55f86413808ad": "Fundo com a cor do grupo",
   "0fe6e693462795bc": "beta grupo threads tom cor fundo destaque barra lateral tint colour background",
@@ -21499,7 +21581,9 @@
   "ed6d7d499e49f776": ", trabalhando",
   "e2d530b6975f1016": "Dispensar aviso de atualização do provedor",
   "3cef7762c22f5fb1": "Dispensar até o status do provedor mudar",
+  "1cc35894442ab9d2": "Aberto em sua própria janela",
   "0d3c18666db35887": ["Ações do grupo ", ["name"]],
+  "696885e9e5e92759": "Voltar para a janela principal",
   "e63f39d2dec63ede": "Desafixar grupo",
   "9f574222c0dc9b59": "Fixar grupo",
   "d13b02f1d40e3334": "Reabrir grupo",
@@ -21507,7 +21591,14 @@
   "1a6b9a352e22522d": "Reativar grupo",
   "4f6d4b853f5e7adc": "Adiar grupo",
   "67f766e89d72d0c8": "Desagrupar threads",
+  "fd3f23d69c14248f": "Adiadas",
+  "946196e49bad6204": "Concluídas",
+  "0a792febe10b2466": "Voltar tudo para a janela principal",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nova thread no grupo",
+  "14fdf7f8bff6ac85": "Abrir em janela separada",
+  "2cc2fbc252984d91": "Mover para janela",
+  "b91b15d9e74b590c": "Adicionar à janela",
   "3054a3b9fe618eeb": ["No grupo ", ["name"]],
   "689aaab6a2ebc383": ["Nova thread (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Pesquisas recentes",
@@ -23318,15 +23409,23 @@
   "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento.",
   "7fb949a3145125c8": "Pareando…",
   "d1f5354a78226035": "Esta thread está em sua própria janela",
+  "5402e07b7c8c30ac": "Voltar para a janela do grupo",
   "8f854df0cff4fba4": "Trazer de volta para cá",
+  "b13e9cb647d5fb6a": [
+    "Este rascunho está aberto na janela de ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "42b160509203f90d": "Mostrar janela",
   "4e4aef4304d3d46b": "Voltar para a janela principal",
   "fdce7a834dd0dc4e": "Abrir em janela separada",
   "1fc9a5b50f2757e7": "Não foi possível abrir a janela da thread",
+  "f97598ee6cb341e6": "Não foi possível abrir a janela do grupo",
   "9bcd5d376f71671d": "Esta aba do navegador está na janela principal",
   "8d5cae422ef84b98": "Voltar para a janela principal para ver o navegador",
   "33f48a29f21532b7": "Thread: abrir em janela separada",
-  "4d8fc9313e363b2d": "Abra uma thread em sua própria janela pelo menu do título ou pelo menu do botão direito.",
   "d5955ff43dc976f4": "Janelas destacadas de thread",
   "0419a86dcbff1088": "beta popout destacar flutuante independente thread janela",
   "1157f537c401b4c1": "Mostrar subagentes",
@@ -23664,7 +23763,20 @@
   "a0a40e4f3b7652dd": ["Entradas do ", ["label"]],
   "6bfbb7478e35f0f6": "dicionário",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ]
 }

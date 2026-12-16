@@ -68,6 +68,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
+import { isPopoutRouter } from "../threadPopoutStore";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useClientSettings } from "./useSettings";
@@ -441,6 +442,8 @@ export function useThreadActions() {
     };
   };
   const getCurrentRouteThreadRef = () => {
+    // Pop-outs manage their own fallback selection or close when their thread disappears.
+    if (isPopoutRouter(router)) return null;
     const currentRouteParams = router.state.matches[router.state.matches.length - 1]?.params ?? {};
     return resolveThreadRouteRef(currentRouteParams);
   };

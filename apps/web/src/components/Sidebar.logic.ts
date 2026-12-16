@@ -61,7 +61,13 @@ import { isPreviewFocused } from "../lib/previewFocus";
 import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPickerVisibility";
 import { shortcutModifierStore } from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
-import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+import {
+  isRightPanelOpen,
+  selectActiveRightPanel,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+  withoutConversationSurfaces,
+} from "../rightPanelStore";
 import {
   isRecentThreadSwitcherOpen,
   subscribeToRecentThreadSwitcherOpen,
@@ -905,21 +911,36 @@ type ThreadStatusInput = Pick<
 };
 
 // Read at event time: subscribing Sidebar to terminal or modifier state re-renders every row.
-export function threadShortcutContext(routeThreadRef: ScopedThreadRef | null) {
+export function threadShortcutContext(
+  routeThreadRef: ScopedThreadRef | null,
+  options?: { readonly doc?: Document; readonly popout?: boolean },
+) {
+  const byThreadKey = useRightPanelStore.getState().byThreadKey;
+  const popoutRightPanel =
+    options?.popout && routeThreadRef !== null
+      ? withoutConversationSurfaces(selectThreadRightPanelState(byThreadKey, routeThreadRef))
+      : null;
+  const popoutActiveSurface = popoutRightPanel?.isOpen
+    ? (popoutRightPanel.surfaces.find(
+        (surface) => surface.id === popoutRightPanel.activeSurfaceId,
+      ) ?? null)
+    : null;
   return {
-    terminalFocus: isTerminalFocused(),
+    terminalFocus: isTerminalFocused(options?.doc),
     terminalOpen:
       routeThreadRef !== null &&
       selectThreadTerminalUiState(
         useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
         routeThreadRef,
       ).terminalOpen,
-    previewFocus: isPreviewFocused(),
-    previewOpen:
-      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, routeThreadRef) ===
-      "preview",
-    rightPanelOpen: isRightPanelOpen(routeThreadRef),
-    modelPickerOpen: isModelPickerOpen(),
+    previewFocus: isPreviewFocused(options?.doc),
+    previewOpen: options?.popout
+      ? popoutActiveSurface?.kind === "preview"
+      : selectActiveRightPanel(byThreadKey, routeThreadRef) === "preview",
+    rightPanelOpen: options?.popout
+      ? (popoutRightPanel?.isOpen ?? false)
+      : isRightPanelOpen(routeThreadRef),
+    modelPickerOpen: isModelPickerOpen(options?.doc),
     isWeb: !isElectron,
     isDesktop: isElectron,
   };

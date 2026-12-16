@@ -29,6 +29,7 @@ import {
 import { resolveSidebarState, type ResponsiveSidebarState } from "./sidebarState";
 import * as Schema from "effect/Schema";
 import { announceSidebarVisibility } from "~/lib/accessibilityAnnouncements";
+import { OwnerWindowContext } from "~/lib/ownerWindow";
 
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "calc(100vw - var(--spacing) * 3)";
@@ -126,8 +127,10 @@ function useMobileSidebarSheetMounted() {
 // The `max-md` breakpoint, also read when a shortcut fires.
 const SIDEBAR_MOBILE_QUERY = "(max-width: 767px)";
 
-function isMobileViewport(): boolean {
-  return typeof window !== "undefined" && window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
+function isMobileViewport(
+  view: Window | null = typeof window === "undefined" ? null : window,
+): boolean {
+  return view !== null && view.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
 }
 
 function readStoredSidebarOpen(storageKey: string | undefined): boolean | null {
@@ -141,8 +144,8 @@ function readStoredSidebarOpen(storageKey: string | undefined): boolean | null {
 }
 
 // An offcanvas sidebar turns inert once collapsed, which drops focus to the body.
-function moveFocusOutOfCollapsingSidebar() {
-  const sidebar = document.activeElement?.closest<HTMLElement>(
+function moveFocusOutOfCollapsingSidebar(doc: Document) {
+  const sidebar = doc.activeElement?.closest<HTMLElement>(
     '[data-slot="sidebar"][data-collapsible-mode="offcanvas"]',
   );
   const wrapper = sidebar?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]');
@@ -159,7 +162,12 @@ interface SidebarOpenState {
 }
 
 /** Per-provider open state, kept outside React so shortcuts can toggle it at event time. */
-function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undefined, m: M) {
+function createSidebarOpenStore(
+  defaultOpen: boolean,
+  storageKey: string | undefined,
+  m: M,
+  view: Window | null,
+) {
   let state: SidebarOpenState = {
     open: readStoredSidebarOpen(storageKey) ?? defaultOpen,
     openMobile: false,
@@ -173,10 +181,10 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
   const setOpen = (open: boolean) => {
     if (!open && state.open) {
       for (const listener of collapseListeners) listener();
-      moveFocusOutOfCollapsingSidebar();
+      if (view) moveFocusOutOfCollapsingSidebar(view.document);
     }
     if (open !== state.open) {
-      if (!isMobileViewport()) announceSidebarVisibility(open, m);
+      if (!isMobileViewport(view)) announceSidebarVisibility(open, m);
       publish({ ...state, open });
     }
     if (storageKey) writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
@@ -194,7 +202,8 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
     getSnapshot: () => state,
     setOpen,
     setOpenMobile,
-    toggle: () => (isMobileViewport() ? setOpenMobile(!state.openMobile) : setOpen(!state.open)),
+    toggle: () =>
+      isMobileViewport(view) ? setOpenMobile(!state.openMobile) : setOpen(!state.open),
     onCollapse: (listener: () => void) => {
       collapseListeners.add(listener);
       return () => {
@@ -216,8 +225,12 @@ function SidebarProvider({
   storageKey?: string;
 }) {
   const isMobile = useMediaQuery(SIDEBAR_MOBILE_QUERY);
+  const ownerWindow =
+    React.use(OwnerWindowContext) ?? (typeof window === "undefined" ? null : window);
   const m = useStableCallback(useMessages());
-  const [store] = React.useState(() => createSidebarOpenStore(defaultOpen, storageKey, m));
+  const [store] = React.useState(() =>
+    createSidebarOpenStore(defaultOpen, storageKey, m, ownerWindow),
+  );
   const { open, openMobile } = React.useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
