@@ -67,6 +67,17 @@ const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
 
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
+  "popout-group": [
+    "popout",
+    "pop out",
+    "group",
+    "popout group",
+    "detach",
+    "window",
+    "new window",
+    "main window",
+    "sidebar",
+  ],
 };
 
 /** The open thread's menu actions (settle, pin, snooze, archive...) as palette rows. */

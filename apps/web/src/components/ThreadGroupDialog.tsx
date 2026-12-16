@@ -19,6 +19,7 @@ import { readEnvironmentThreadGroupsEnabled, readThreadShells } from "../state/e
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { textDirection } from "../textDirection";
+import { returnGroupFromPopout } from "../threadPopoutActions";
 import { Button } from "./ui/button";
 import { DialogWindow } from "./DialogWindow";
 import {
@@ -109,6 +110,7 @@ export function useSetThreadGroups() {
           gt`Check the connection and try again.`,
       });
     }
+    return failed === undefined;
   };
 }
 
@@ -166,7 +168,10 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
       request.kind === "add"
         ? request.threads
         : readThreadShells().filter((thread) => thread.group?.id === request.group.id);
-    await setGroups(targets.map((thread) => ({ thread, group: target })));
+    const succeeded = await setGroups(targets.map((thread) => ({ thread, group: target })));
+    if (request.kind === "dissolve" && succeeded) {
+      returnGroupFromPopout(request.group.id);
+    }
     close();
   };
 

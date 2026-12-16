@@ -799,7 +799,13 @@ function ThreadDetailBody(
         key === "user-action"
           ? work.title
           : `${work.title}: ${compactBackgroundWorkLabels(work.items, messages)
-              .map((item) => item.label)
+              .map((compact) => {
+                // Grouped pull request watches come back as a new row without a command.
+                const item = work.items.find((candidate) => candidate === compact);
+                return item?.command === undefined
+                  ? compact.label
+                  : `${compact.label} (${item.command})`;
+              })
               .join(", ")}`,
       onOpen: () => {
         Keyboard.dismiss();

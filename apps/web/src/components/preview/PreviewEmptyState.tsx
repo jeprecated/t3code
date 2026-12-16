@@ -1,5 +1,9 @@
 import { T } from "gt-react";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  PreviewListExternalTabsResult,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { parseUrl } from "@t3tools/shared/url";
 import { Globe, History, RadioTower } from "lucide-react";
 
@@ -7,6 +11,7 @@ import type { BrowserHistoryEntry } from "~/browserHistoryStore";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { DiscoveryList } from "../ui/discovery-list";
 
+import { PreviewFirefoxTabs } from "./PreviewFirefoxTabs";
 import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
 import { useDiscoveredLocalServers } from "./useDiscoveredLocalServers";
@@ -18,6 +23,14 @@ interface Props {
   recentEntries: ReadonlyArray<BrowserHistoryEntry>;
   onRemoveRecent: (url: string) => void;
   onOpenUrl: (url: string) => void;
+  /** Present only where Porthole runs on the environment. */
+  firefox?:
+    | {
+        readonly listing: PreviewListExternalTabsResult;
+        readonly onRefresh: () => void;
+        readonly onAttach: (tabId?: string) => void;
+      }
+    | undefined;
 }
 
 export function PreviewEmptyState({
@@ -27,6 +40,7 @@ export function PreviewEmptyState({
   recentEntries,
   onRemoveRecent,
   onOpenUrl,
+  firefox,
 }: Props) {
   const servers = useDiscoveredLocalServers({
     environmentId,
@@ -34,7 +48,7 @@ export function PreviewEmptyState({
   });
   const recents = recentEntries.filter((entry) => parseUrl(entry.url) !== null).slice(0, 8);
 
-  if (servers.length === 0 && recents.length === 0) {
+  if (servers.length === 0 && recents.length === 0 && !firefox) {
     return (
       <Empty>
         <EmptyMedia variant="icon">
@@ -56,6 +70,14 @@ export function PreviewEmptyState({
   return (
     <div className="scrollbar-gutter-both flex h-full min-h-0 overflow-y-auto px-5 py-8">
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
+        {firefox ? (
+          <PreviewFirefoxTabs
+            threadRef={threadRef}
+            listing={firefox.listing}
+            onRefresh={firefox.onRefresh}
+            onAttach={firefox.onAttach}
+          />
+        ) : null}
         {recents.length > 0 ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
