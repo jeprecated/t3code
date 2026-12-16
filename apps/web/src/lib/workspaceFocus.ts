@@ -507,10 +507,12 @@ export function queueWorkspaceFocusFromPalette(direction: 1 | -1) {
 }
 
 /** Runs at the palette's normal focus restoration milestone, after its focus trap closes. */
-export function restoreWorkspaceFocusFromPalette(): boolean {
+export function restoreWorkspaceFocusFromPalette(doc?: Document): boolean {
   if (pendingPaletteDirection === undefined) return false;
   const direction = pendingPaletteDirection;
   pendingPaletteDirection = undefined;
-  window.requestAnimationFrame(() => controllerOf()?.move(direction, undefined, true));
+  (doc?.defaultView ?? window).requestAnimationFrame(() =>
+    controllerOf(doc)?.move(direction, undefined, true),
+  );
   return true;
 }

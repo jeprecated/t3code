@@ -24,7 +24,8 @@ import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore }
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 
-import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
+import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
 import { ComposerHandleContext } from "../composerHandleContext";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
@@ -34,6 +35,7 @@ import {
   undoLatestThreadAction,
 } from "../hooks/showThreadUndoNotice";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useScratchProject } from "../hooks/useScratchProject";
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -105,6 +107,7 @@ import {
   closeGroupPopoutWindow,
   closeThreadPopout,
   findGroupPopoutByKey,
+  findPopoutByWindow,
   findSingleThreadPopout,
   hydratePendingPopoutRestores,
   openGroupsPopout,
@@ -210,7 +213,7 @@ function readGroupPanelsOpen(threadRef: ScopedThreadRef | null) {
  * group pop-out when the destination belongs to that group, raises another pop-out when one owns
  * the destination, or else brings the main window forward and navigates it there.
  */
-function createPopoutRouter(
+export function createPopoutRouter(
   router: AppRouter,
   owner:
     | { readonly kind: "thread"; readonly threadRef: ScopedThreadRef }
@@ -284,29 +287,28 @@ function createPopoutRouter(
   return popoutRouter;
 }
 
-// The app-wide commands a single-thread pop-out has no place for. Their keys bring the main window forward.
-const SINGLE_POPOUT_MAIN_WINDOW_COMMANDS = [
+// Palette overlays mount in the active pop-out window via DialogWindow, so they must not raise the main window.
+const POPOUT_IN_WINDOW_OVERLAY_COMMANDS = [
   "commandPalette.toggle",
   "filePicker.toggle",
   "projectSearch.toggle",
+  "theme.select",
+] as const satisfies ReadonlyArray<KeybindingCommand>;
+
+// The app-wide commands a single-thread pop-out has no place for. Their keys bring the main window forward.
+const SINGLE_POPOUT_MAIN_WINDOW_COMMANDS = [
   "chat.new",
   "chat.newLocal",
   "chat.newWithoutProject",
   "usage.open",
-  "theme.select",
   "themeEditor.toggle",
   "view.reopenClosed",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 
-// In a group pop-out, app-wide pickers still bring the main window forward; new-thread shortcuts
-// stay in the group when a writable destination exists.
+// In a group pop-out, main-only routes still bring the main window forward; palette overlays and
+// new-thread shortcuts stay inside the pop-out window.
 const GROUP_POPOUT_MAIN_WINDOW_COMMANDS = [
-  "commandPalette.toggle",
-  "filePicker.toggle",
-  "projectSearch.toggle",
-  "chat.newWithoutProject",
   "usage.open",
-  "theme.select",
   "themeEditor.toggle",
   "view.reopenClosed",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
@@ -315,12 +317,12 @@ const POPOUT_MODIFIER_KEYS = new Set(["Alt", "Control", "Meta", "Shift"]);
 
 /**
  * A pop-out window's own keys and focus: moving between its areas, preview controls, thread undo,
- * and the app-wide commands, which run in the main window. The chat registers its thread's commands itself.
+ * in-window palette overlays, and main-only commands. The chat registers its thread's commands itself.
  */
 function startPopoutWindow(
   view: Window,
   options?: {
-    readonly onNewThreadInGroup?: () => boolean;
+    readonly onNewThreadInGroup?: (mode: "project" | "scratch") => boolean;
     readonly readContext?: () => Partial<ShortcutMatchContext>;
     readonly readEnvironmentId?: () => EnvironmentId | null;
   },
@@ -333,7 +335,19 @@ function startPopoutWindow(
     const environmentId = options?.readEnvironmentId?.() ?? null;
     return environmentId !== null && readEnvironmentScope(environmentId, AuthPreviewOperateScope);
   };
+  const syncWorkingPopout = () => {
+    const popout = findPopoutByWindow(view);
+    if (popout && useThreadPopoutStore.getState().workingKey !== popout.key) {
+      useThreadPopoutStore.setState({ workingKey: popout.key });
+    }
+  };
   const commands: CommandHandlers = {};
+  for (const command of POPOUT_IN_WINDOW_OVERLAY_COMMANDS) {
+    commands[command] = (event) => {
+      syncWorkingPopout();
+      if (!runMainWindowCommand(command, event)) return false;
+    };
+  }
   const forwarded = options?.onNewThreadInGroup
     ? GROUP_POPOUT_MAIN_WINDOW_COMMANDS
     : SINGLE_POPOUT_MAIN_WINDOW_COMMANDS;
@@ -347,14 +361,16 @@ function startPopoutWindow(
     if (!runMainWindowCommand("appearance.cycle", event)) return false;
   };
   if (options?.onNewThreadInGroup) {
-    const startInGroup = (event: KeyboardEvent) => {
+    const startInGroup = (mode: "project" | "scratch") => (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (!options.onNewThreadInGroup?.()) return false;
+      syncWorkingPopout();
+      if (!options.onNewThreadInGroup?.(mode)) return false;
       event.preventDefault();
       event.stopPropagation();
     };
-    commands["chat.new"] = startInGroup;
-    commands["chat.newLocal"] = startInGroup;
+    commands["chat.new"] = startInGroup("project");
+    commands["chat.newLocal"] = startInGroup("project");
+    commands["chat.newWithoutProject"] = startInGroup("scratch");
   }
   const previewCommand = (action: PreviewAction) => (event: KeyboardEvent) => {
     if (!isBrowserSurfaceFocused(view.document)) return false;
@@ -398,6 +414,24 @@ function startPopoutWindow(
     registerCommands(
       { "workspace.focusNext": moveFocus(1), "workspace.focusPrevious": moveFocus(-1) },
       { view, capture: true, context: readContext },
+    ),
+    // Child search overlays (file picker, project search) return to the palette on Escape.
+    registerCommands(
+      {},
+      {
+        view,
+        capture: true,
+        onKeyDown: (event) => {
+          if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return false;
+          if (!isCommandPaletteOpen(view)) return false;
+          const { open, mode } = useCommandPaletteStore.getState();
+          if (!open || mode === "command") return false;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) dispatchCommandPalette({ _tag: "BackToCommand" });
+          return true;
+        },
+      },
     ),
     registerCommands(
       {},
@@ -646,6 +680,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const popouts = useThreadPopoutStore((state) => state.popouts);
   const handleNewThread = useNewThreadHandler();
+  const { scratchEnvironmentId, startScratchThread } = useScratchProject();
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
   const panelAnimations = usePanelAnimationSettings();
   const composerRef = useRef<ChatComposerHandle | null>(null);
@@ -892,11 +927,19 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
     popoutKey,
   ]);
 
-  const startNewThreadInGroup = useStableCallback(() => {
-    const activeGroupId =
-      serverThreadShell?.group?.id ?? draftSession?.group?.id ?? liveGroups[0]?.id ?? null;
-    const targetGroup = liveGroups.find((entry) => entry.id === activeGroupId) ?? liveGroups[0];
-    if (!targetGroup) return false;
+  const startNewThreadInGroup = useStableCallback((mode: "project" | "scratch") => {
+    if (liveGroups.length === 0) return false;
+    if (liveGroups.length > 1) {
+      openCommandPalette({ open: "new-thread-in-group", popoutKey, newThreadMode: mode });
+      return true;
+    }
+    const targetGroup = liveGroups[0]!;
+    if (mode === "scratch") {
+      const envId = scratchEnvironmentId(canonicalActiveThreadRef?.environmentId ?? null);
+      if (envId === null) return false;
+      void startScratchThread(envId, { group: targetGroup });
+      return true;
+    }
     const targetMembers = members.filter((member) => member.group?.id === targetGroup.id);
     const candidates = [
       ...(serverThreadShell?.group?.id === targetGroup.id ? [serverThreadShell] : []),
@@ -919,7 +962,8 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
         return true;
       }
     }
-    return false;
+    openCommandPalette({ open: "new-thread-in" });
+    return true;
   });
 
   const readPopoutContext = useStableCallback(() => ({

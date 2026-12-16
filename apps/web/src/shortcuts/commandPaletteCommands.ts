@@ -4,6 +4,7 @@ import { msg, mSource, select, type M } from "gt-react";
 import {
   dispatchCommandPalette,
   isCommandPaletteMounted,
+  isCommandPalettePopupMounted,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import { overlayModeForCommand } from "../components/CommandPalette.logic";
@@ -11,6 +12,7 @@ import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/Comman
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
+import { isElementOfAnyWindow } from "../lib/ownerWindow";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -36,7 +38,15 @@ const toggleOverlay =
     if (mode === null) return false;
     consume(event);
     if (event.repeat) return;
-    dispatchCommandPalette({ _tag: "ToggleMode", mode });
+    const eventWindow =
+      (isElementOfAnyWindow(event.target) ? event.target.ownerDocument.defaultView : null) ??
+      window;
+    const { open } = useCommandPaletteStore.getState();
+    dispatchCommandPalette({
+      _tag: "ToggleMode",
+      mode,
+      reopen: open && !isCommandPalettePopupMounted(eventWindow),
+    });
   };
 
 /**

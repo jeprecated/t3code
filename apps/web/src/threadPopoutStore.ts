@@ -316,6 +316,29 @@ export function useWorkingThreadPopout(): ThreadPopout | undefined {
   );
 }
 
+/** Finds the open pop-out whose native `Window` is `view`. */
+export function findPopoutByWindow(view: Window): ThreadPopout | undefined {
+  return useThreadPopoutStore.getState().popouts.find((popout) => popout.window === view);
+}
+
+/** The native `Window` of the pop-out the user is working in, or null when that is the main window. */
+export function workingThreadPopoutWindow(): Window | null {
+  const { popouts, workingKey } = useThreadPopoutStore.getState();
+  if (workingKey === null) return null;
+  return popouts.find((popout) => popout.key === workingKey)?.window ?? null;
+}
+
+/** Stable key for the active target of `view` when `view` is a pop-out, else null. */
+export function activePopoutTargetKeyForWindow(view: Window): string | null {
+  const popout = findPopoutByWindow(view);
+  if (!popout) return null;
+  if (popout.kind === "thread") return `thread:${scopedThreadKey(popout.threadRef)}`;
+  if (popout.activeTarget === null) return null;
+  return popout.activeTarget.kind === "draft"
+    ? `draft:${popout.activeTarget.draftId}`
+    : `server:${scopedThreadKey(popout.activeTarget.threadRef)}`;
+}
+
 let watchingMainWindowFocus = false;
 function watchMainWindowFocus(): void {
   if (watchingMainWindowFocus) return;

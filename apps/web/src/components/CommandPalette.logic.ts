@@ -91,6 +91,11 @@ export interface WorkspaceFolderPickerTarget {
 
 export type CommandPaletteOpenIntent =
   | { readonly kind: "new-thread-in" | "change-theme" }
+  | {
+      readonly kind: "new-thread-in-group";
+      readonly popoutKey: string;
+      readonly mode: "project" | "scratch";
+    }
   | { readonly kind: "change-workspace-folder"; readonly target: WorkspaceFolderPickerTarget }
   | {
       readonly kind: "add-project";
@@ -116,7 +121,7 @@ export interface CommandPaletteUiState {
 
 export type CommandPaletteUiAction =
   | { readonly _tag: "SetOpen"; readonly open: boolean }
-  | { readonly _tag: "ToggleMode"; readonly mode: SearchOverlayMode }
+  | { readonly _tag: "ToggleMode"; readonly mode: SearchOverlayMode; readonly reopen?: boolean }
   | {
       readonly _tag: "OpenSearch";
       readonly query: string;
@@ -124,6 +129,11 @@ export type CommandPaletteUiAction =
     }
   | { readonly _tag: "OpenAddProject"; readonly draftId?: DraftId }
   | { readonly _tag: "OpenNewThreadIn" }
+  | {
+      readonly _tag: "OpenNewThreadInGroup";
+      readonly popoutKey: string;
+      readonly mode: "project" | "scratch";
+    }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenChangeTheme" }
   | {
@@ -155,7 +165,7 @@ export function reduceCommandPaletteUiState(
           }
         : { open: false, mode: state.mode, openIntent: null, session };
     case "ToggleMode":
-      return state.open && state.mode === action.mode
+      return state.open && state.mode === action.mode && !action.reopen
         ? { open: false, mode: state.mode, openIntent: null, session }
         : { open: true, mode: action.mode, openIntent: null, session: session + 1 };
     case "OpenChildSearch":
@@ -191,6 +201,12 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "change-workspace-folder", target: action.target });
     case "OpenNewThreadIn":
       return openWithIntent({ kind: "new-thread-in" });
+    case "OpenNewThreadInGroup":
+      return openWithIntent({
+        kind: "new-thread-in-group",
+        popoutKey: action.popoutKey,
+        mode: action.mode,
+      });
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
   }

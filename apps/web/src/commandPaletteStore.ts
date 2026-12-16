@@ -6,7 +6,9 @@ import {
   type CommandPaletteUiState,
   reduceCommandPaletteUiState,
 } from "./components/CommandPalette.logic";
+import { isHtmlElementOfAnyWindow, useOwnerWindow } from "./lib/ownerWindow";
 import { getWorkspaceFocusRequestVersion } from "./lib/workspaceFocus";
+import { activePopoutTargetKeyForWindow, workingThreadPopoutWindow } from "./threadPopoutStore";
 
 const INITIAL_STATE: CommandPaletteUiState = {
   open: false,
@@ -17,18 +19,32 @@ const INITIAL_STATE: CommandPaletteUiState = {
 
 export const useCommandPaletteStore = create<CommandPaletteUiState>(() => INITIAL_STATE);
 
-let returnFocus: { element: HTMLElement | null; href: string; focusRequest: number } | null = null;
+let returnFocus: {
+  element: HTMLElement | null;
+  href: string;
+  popoutTargetKey: string | null;
+  ownerWindow: Window;
+  focusRequest: number;
+} | null = null;
 
 export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
   const state = useCommandPaletteStore.getState();
   const next = reduceCommandPaletteUiState(state, action);
-  if (!state.open && next.open) {
+  const openingOrSwitchingWindow = next.open && (!state.open || next.session !== state.session);
+  if (openingOrSwitchingWindow) {
+    const ownerWindow = workingThreadPopoutWindow() ?? window;
+    const activeEl = ownerWindow.document.activeElement;
     // The workspace turns inert before the popup mounts, which blurs the opener.
-    returnFocus = {
-      element: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-      href: window.location.href,
-      focusRequest: getWorkspaceFocusRequestVersion(),
-    };
+    if (!state.open || returnFocus?.ownerWindow !== ownerWindow) {
+      returnFocus = {
+        element: isHtmlElementOfAnyWindow(activeEl) ? activeEl : null,
+        href: ownerWindow === window ? window.location.href : "",
+        popoutTargetKey:
+          ownerWindow === window ? null : activePopoutTargetKeyForWindow(ownerWindow),
+        ownerWindow,
+        focusRequest: getWorkspaceFocusRequestVersion(),
+      };
+    }
   }
   useCommandPaletteStore.setState(next, true);
 }
@@ -37,40 +53,46 @@ export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
  * Where the closing palette should return focus: `false` when a command navigated or asked
  * for workspace focus (the destination owns it), else the opener, or `true` for the default.
  */
-export function getCommandPaletteReturnFocus(): HTMLElement | boolean {
-  if (
-    !returnFocus ||
-    window.location.href !== returnFocus.href ||
-    getWorkspaceFocusRequestVersion() !== returnFocus.focusRequest
-  )
+export function getCommandPaletteReturnFocus(view: Window = window): HTMLElement | boolean {
+  if (!returnFocus || returnFocus.ownerWindow !== view) return false;
+  if (getWorkspaceFocusRequestVersion() !== returnFocus.focusRequest) return false;
+  if (view === window) {
+    if (window.location.href !== returnFocus.href) return false;
+  } else if (activePopoutTargetKeyForWindow(view) !== returnFocus.popoutTargetKey) {
     return false;
+  }
   const { element } = returnFocus;
   return element?.isConnected && !element.matches(":disabled") ? element : true;
 }
 
 /** The element the palette opened from, while focus is still inside the palette. */
 export function getCommandPaletteOpener(): HTMLElement | null {
-  const active = document.activeElement;
-  if (!returnFocus || !active?.closest("[data-command-palette]")) return null;
+  if (!returnFocus) return null;
+  const active = returnFocus.ownerWindow.document.activeElement;
+  if (!active?.closest("[data-command-palette]")) return null;
   return returnFocus.element;
 }
 
-let mountedPopups = 0;
+const mountedPopupsByWindow = new Map<Window, number>();
 
-/** True while the palette popup is on screen, including its closing animation. */
-export function isCommandPalettePopupMounted(): boolean {
-  return mountedPopups > 0;
+/** True while the palette popup is on screen in `view` (defaults to the main window). */
+export function isCommandPalettePopupMounted(view?: Window): boolean {
+  const target = view ?? window;
+  return (mountedPopupsByWindow.get(target) ?? 0) > 0;
 }
 
-/** Called from inside the popup, so it counts exactly while the popup element is in the DOM. */
+/** Called from inside the popup, so it counts exactly while the popup element is in its window's DOM. */
 export function useCommandPalettePopupMount(): void {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Every keydown listener asks whether the popup is on screen; a counter kept at commit time spares them a document query per keystroke.
+  const ownerWindow = useOwnerWindow();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Every keydown listener asks whether the popup is on screen in its window; a per-window counter kept at commit time spares them a document query per keystroke.
   useLayoutEffect(() => {
-    mountedPopups += 1;
+    mountedPopupsByWindow.set(ownerWindow, (mountedPopupsByWindow.get(ownerWindow) ?? 0) + 1);
     return () => {
-      mountedPopups -= 1;
+      const next = (mountedPopupsByWindow.get(ownerWindow) ?? 1) - 1;
+      if (next <= 0) mountedPopupsByWindow.delete(ownerWindow);
+      else mountedPopupsByWindow.set(ownerWindow, next);
     };
-  }, []);
+  }, [ownerWindow]);
 }
 
 // The palette is only mounted on app-shell routes (not /pair, sign-in or
