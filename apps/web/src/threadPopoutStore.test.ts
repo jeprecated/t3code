@@ -16,17 +16,22 @@ import {
   activePopoutThreadKey,
   activePopoutThreadRef,
   addGroupToPopout,
+  clearPersistedPopouts,
+  closeAllThreadPopouts,
   closeGroupPopoutWindow,
   closeThreadPopout,
   cycleGroupPopoutRecentTarget,
   findGroupPopout,
   findSingleThreadPopout,
+  hydratePendingPopoutRestores,
   isSingleThreadPoppedOut,
   isThreadPoppedOut,
   navigateGroupPopoutHistory,
+  readPersistedPopouts,
   removeGroupFromPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
+  settlePendingPopoutRestore,
   showThreadPopoutCitation,
   threadPopoutWindow,
   useThreadPopoutStore,
@@ -107,7 +112,14 @@ const citationFor = (ref = threadA): AssistantCitation => ({
 });
 
 afterEach(() => {
-  useThreadPopoutStore.setState({ popouts: [], citations: {}, workingKey: null });
+  vi.unstubAllGlobals();
+  clearPersistedPopouts();
+  useThreadPopoutStore.setState({
+    popouts: [],
+    pendingRestore: [],
+    citations: {},
+    workingKey: null,
+  });
 });
 
 describe("threadPopoutStore group ownership", () => {
@@ -307,5 +319,92 @@ describe("threadPopoutStore group ownership", () => {
           : target,
       ),
     ).toEqual({ kind: "server", threadRef: threadA });
+  });
+
+  it("persists open pop-out windows across host unmount/restart and removes them on explicit close", () => {
+    const storage = new Map<string, string>();
+    const listeners = new Map<string, Array<() => void>>();
+    vi.stubGlobal("window", {
+      desktopBridge: {
+        allowThreadPopout: vi.fn(async () => {}),
+        revealThreadPopout: vi.fn(async () => {}),
+      },
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storage.set(key, value);
+        },
+        removeItem: (key: string) => {
+          storage.delete(key);
+        },
+      },
+      addEventListener: (event: string, fn: () => void) => {
+        const list = listeners.get(event) ?? [];
+        list.push(fn);
+        listeners.set(event, list);
+      },
+    });
+
+    const groupWin = makeGroupPopout({
+      key: "thread-groups:persist",
+      groups: [groupOne],
+      activeTarget: { kind: "server", threadRef: threadA },
+    });
+    const singleWin = makeSinglePopout(threadC);
+    useThreadPopoutStore.setState({
+      popouts: [groupWin, singleWin],
+      pendingRestore: [],
+      citations: {},
+      workingKey: groupWin.key,
+    });
+
+    // Adding a second group, switching active thread, and toggling flat mode all persist.
+    expect(
+      addGroupToPopout(groupWin.key, groupTwo, { target: { kind: "server", threadRef: threadB } }),
+    ).toBe(true);
+    setGroupPopoutGrouped(groupWin.key, false);
+
+    expect(readPersistedPopouts()).toEqual([
+      {
+        kind: "group",
+        groups: [groupOne, groupTwo],
+        groupByGroups: false,
+        activeThread: { environmentId: envId, threadId: threadB.threadId },
+      },
+      {
+        kind: "thread",
+        environmentId: envId,
+        threadId: threadC.threadId,
+      },
+    ]);
+
+    // Host unmount closes live windows WITHOUT wiping persisted state so restart restores them.
+    closeAllThreadPopouts();
+    expect(useThreadPopoutStore.getState().popouts).toHaveLength(0);
+    expect(readPersistedPopouts()).toHaveLength(2);
+
+    // Next startup hydrates pendingRestore from storage.
+    const hydrated = hydratePendingPopoutRestores();
+    expect(hydrated).toHaveLength(2);
+    expect(useThreadPopoutStore.getState().pendingRestore).toHaveLength(2);
+
+    // Pruning an obsolete entry removes only that entry from pendingRestore and storage.
+    settlePendingPopoutRestore(hydrated[1]!);
+    expect(readPersistedPopouts()).toHaveLength(1);
+
+    // Reopening the group window and explicitly closing it clears storage completely.
+    const restoredWin = makeGroupPopout({
+      key: "thread-groups:restored",
+      groups: [groupOne, groupTwo],
+      activeTarget: { kind: "server", threadRef: threadB },
+    });
+    useThreadPopoutStore.setState({
+      popouts: [restoredWin],
+      pendingRestore: [],
+      citations: {},
+      workingKey: null,
+    });
+    closeGroupPopoutWindow(restoredWin.key);
+    expect(readPersistedPopouts()).toEqual([]);
   });
 });

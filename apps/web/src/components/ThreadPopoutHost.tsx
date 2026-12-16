@@ -84,7 +84,12 @@ import {
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
-import { allReachableShellsLiveAtom, useEnvironmentShellStatus } from "../state/shell";
+import {
+  allEnabledShellsLiveAtom,
+  allReachableShellsLiveAtom,
+  liveShellEnvironmentIdsAtom,
+  useEnvironmentShellStatus,
+} from "../state/shell";
 import { environmentThreadShells, threadFamilies, useEnvironmentThread } from "../state/threads";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import {
@@ -101,12 +106,16 @@ import {
   closeThreadPopout,
   findGroupPopoutByKey,
   findSingleThreadPopout,
+  hydratePendingPopoutRestores,
+  openGroupsPopout,
+  openThreadPopout,
   registerPopoutRouter,
   revealGroupPopout,
   revealGroupPopoutByKey,
   revealThreadPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
+  settlePendingPopoutRestore,
   useDraftPopout,
   useGroupPopout,
   useSingleThreadPopout,
@@ -114,6 +123,7 @@ import {
   useThreadPopoutStore,
   type GroupPopoutTarget,
   type GroupThreadPopout,
+  type PersistedPopoutWindow,
   type SingleThreadPopout,
 } from "../threadPopoutStore";
 import {
@@ -1103,17 +1113,228 @@ function GroupPopoutWindow({ popout }: { readonly popout: GroupThreadPopout }) {
   );
 }
 
+const loadThreadPopoutChat = () => import("./threadPopoutChat");
+const loadThreadPopoutGroup = () => import("./threadPopoutGroup");
+
+/**
+ * Mounted only while saved pop-out windows are waiting for their threads/groups to arrive after a
+ * restart. Once every saved entry is restored or pruned, this component unmounts cleanly.
+ */
+function PopoutWindowRestorer() {
+  const pendingRestore = useThreadPopoutStore((state) => state.pendingRestore);
+  const allShells = useQuietThreadShells();
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const liveShellEnvironmentIds = useAtomValue(liveShellEnvironmentIdsAtom);
+  const allEnabledShellsLive = useAtomValue(allEnabledShellsLiveAtom);
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
+  const attemptedRef = useRef<Set<PersistedPopoutWindow>>(new Set());
+  const restoreChainRef = useRef<Promise<void>>(Promise.resolve());
+  const unmountedRef = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels queued async window opens if ThreadPopoutHost unmounts
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores saved pop-out windows as their environments' thread shells arrive and prunes entries whose threads/groups no longer exist
+  useEffect(() => {
+    if (pendingRestore.length === 0) return;
+    if (typeof window.desktopBridge?.allowThreadPopout !== "function") return;
+
+    const visibleGroupThreads = filterVisibleThreadListThreads(allShells, {
+      delegatedUnderParent,
+    }).filter(
+      (thread) =>
+        thread.deletedAt == null &&
+        thread.archivedAt === null &&
+        !hiddenKeys.has(threadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    );
+    const liveGroupById = new Map<string, ThreadGroup>();
+    for (const thread of visibleGroupThreads) {
+      const group = thread.group;
+      if (!group) continue;
+      const existing = liveGroupById.get(group.id);
+      if (!existing || (!existing.icon && group.icon)) {
+        liveGroupById.set(group.id, group);
+      }
+    }
+
+    type RestoreTask =
+      | { readonly kind: "prune"; readonly entry: PersistedPopoutWindow }
+      | {
+          readonly kind: "open-thread";
+          readonly entry: PersistedPopoutWindow;
+          readonly threadRef: ScopedThreadRef;
+        }
+      | {
+          readonly kind: "open-group";
+          readonly entry: PersistedPopoutWindow;
+          readonly groups: ReadonlyArray<ThreadGroup>;
+          readonly initialTarget: GroupPopoutTarget | null;
+          readonly groupByGroups: boolean;
+        };
+
+    const tasks: RestoreTask[] = [];
+    for (const entry of pendingRestore) {
+      if (attemptedRef.current.has(entry)) continue;
+      if (entry.kind === "thread") {
+        const ref = scopeThreadRef(entry.environmentId, entry.threadId);
+        const shell = readThreadShell(ref);
+        if (
+          shell !== null &&
+          shell.archivedAt === null &&
+          shell.deletedAt == null &&
+          !hiddenKeys.has(threadKey(ref))
+        ) {
+          tasks.push({ kind: "open-thread", entry, threadRef: ref });
+        } else if (liveShellEnvironmentIds.has(entry.environmentId)) {
+          tasks.push({ kind: "prune", entry });
+        }
+        continue;
+      }
+
+      const groupIds = entry.groups.map((group) => group.id);
+      const groupIdSet = new Set(groupIds);
+      const members = visibleGroupThreads.filter(
+        (thread) => thread.group != null && groupIdSet.has(thread.group.id),
+      );
+      const draftIds = selectGroupPopoutDraftIds(draftThreadsByThreadKey, groupIds);
+      if (members.length === 0 && draftIds.length === 0) {
+        if (allEnabledShellsLive) {
+          tasks.push({ kind: "prune", entry });
+        }
+        continue;
+      }
+
+      const activeGroupIds = new Set<string>();
+      for (const member of members) {
+        if (member.group) activeGroupIds.add(member.group.id);
+      }
+      for (const draftId of draftIds) {
+        const session = draftThreadsByThreadKey[draftId];
+        if (session?.group) activeGroupIds.add(session.group.id);
+      }
+      // Once every enabled environment is live, drop sub-groups that were emptied while closed.
+      const restoredGroups = (
+        allEnabledShellsLive
+          ? entry.groups.filter((group) => activeGroupIds.has(group.id))
+          : entry.groups
+      ).map((group) => liveGroupById.get(group.id) ?? group);
+      if (restoredGroups.length === 0) {
+        tasks.push({ kind: "prune", entry });
+        continue;
+      }
+      const restoredGroupIdSet = new Set(restoredGroups.map((group) => group.id));
+      const firstDraftId = draftIds[0] ?? null;
+      const firstDraftSession = firstDraftId
+        ? (draftThreadsByThreadKey[firstDraftId] ?? null)
+        : null;
+      const firstGroupDraft =
+        firstDraftId !== null && firstDraftSession !== null
+          ? (() => {
+              const ref = scopeThreadRef(
+                firstDraftSession.environmentId,
+                firstDraftSession.threadId,
+              );
+              return hiddenKeys.has(threadKey(ref))
+                ? null
+                : { draftId: firstDraftId, threadRef: ref };
+            })()
+          : null;
+
+      let initialTarget: GroupPopoutTarget | null = null;
+      if (entry.activeThread !== null) {
+        const savedRef = scopeThreadRef(
+          entry.activeThread.environmentId,
+          entry.activeThread.threadId,
+        );
+        const savedShell = readThreadShell(savedRef);
+        const savedLiveInGroup =
+          savedShell !== null &&
+          savedShell.archivedAt === null &&
+          savedShell.deletedAt == null &&
+          !hiddenKeys.has(threadKey(savedRef)) &&
+          restoredGroupIdSet.has(savedShell.group?.id ?? "");
+        if (savedLiveInGroup || !liveShellEnvironmentIds.has(entry.activeThread.environmentId)) {
+          initialTarget = { kind: "server", threadRef: savedRef };
+        }
+      }
+      if (initialTarget === null) {
+        initialTarget = pickGroupFallbackTarget(members, firstGroupDraft);
+      }
+      tasks.push({
+        kind: "open-group",
+        entry,
+        groups: restoredGroups,
+        initialTarget,
+        groupByGroups: entry.groupByGroups,
+      });
+    }
+
+    if (tasks.length === 0) return;
+
+    for (const task of tasks) {
+      if (task.kind === "prune") {
+        settlePendingPopoutRestore(task.entry);
+        continue;
+      }
+      attemptedRef.current.add(task.entry);
+      restoreChainRef.current = restoreChainRef.current.then(async () => {
+        if (unmountedRef.current) return;
+        try {
+          const opened =
+            task.kind === "open-thread"
+              ? await openThreadPopout(task.threadRef, loadThreadPopoutChat)
+              : await openGroupsPopout(task.groups, task.initialTarget, loadThreadPopoutGroup, {
+                  groupByGroups: task.groupByGroups,
+                });
+          if (opened) {
+            settlePendingPopoutRestore(task.entry);
+          }
+        } catch {
+          // Keep the saved entry for a future launch without retrying in a loop this session.
+        }
+      });
+    }
+  }, [
+    allEnabledShellsLive,
+    allShells,
+    delegatedUnderParent,
+    draftThreadsByThreadKey,
+    hiddenKeys,
+    liveShellEnvironmentIds,
+    pendingRestore,
+  ]);
+
+  return null;
+}
+
 /** Draws each popped-out thread and thread group into its window. */
 export function ThreadPopoutHost() {
   const popouts = useThreadPopoutStore((state) => state.popouts);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native windows when a route without the app shell, such as /connect, unmounts this host
-  useEffect(() => closeAllThreadPopouts, []);
-  return popouts.map((popout) =>
-    popout.kind === "group" ? (
-      <GroupPopoutWindow key={popout.key} popout={popout} />
-    ) : (
-      <SingleThreadPopoutWindow key={popout.key} popout={popout} />
-    ),
+  const hasPendingRestore = useThreadPopoutStore((state) => state.pendingRestore.length > 0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads saved desktop pop-out windows on mount and closes live windows on host unmount without clearing saved state
+  useEffect(() => {
+    if (typeof window.desktopBridge?.allowThreadPopout === "function") {
+      hydratePendingPopoutRestores();
+    }
+    return closeAllThreadPopouts;
+  }, []);
+  return (
+    <>
+      {hasPendingRestore ? <PopoutWindowRestorer /> : null}
+      {popouts.map((popout) =>
+        popout.kind === "group" ? (
+          <GroupPopoutWindow key={popout.key} popout={popout} />
+        ) : (
+          <SingleThreadPopoutWindow key={popout.key} popout={popout} />
+        ),
+      )}
+    </>
   );
 }
 

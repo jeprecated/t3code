@@ -1,12 +1,53 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { AssistantCitation, ScopedThreadRef, ThreadGroup } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ThreadGroup,
+  ThreadId,
+  type AssistantCitation,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import * as Schema from "effect/Schema";
 import { create } from "zustand";
 
 import type { DraftId } from "./composerDraftStore";
 import { isElectron } from "./env";
+import {
+  getLocalStorageItem,
+  removeLocalStorageItem,
+  setLocalStorageItem,
+} from "./hooks/useLocalStorage";
 import type { AppRouter } from "./router";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
+
+export const POPOUT_WINDOWS_STORAGE_KEY = "t3code:popout-windows:v1";
+
+const PersistedThreadPopoutSchema = Schema.Struct({
+  kind: Schema.Literal("thread"),
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+});
+
+const PersistedGroupPopoutSchema = Schema.Struct({
+  kind: Schema.Literal("group"),
+  groups: Schema.Array(ThreadGroup),
+  groupByGroups: Schema.Boolean,
+  activeThread: Schema.NullOr(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+    }),
+  ),
+});
+
+const PersistedPopoutWindowSchema = Schema.Union([
+  PersistedThreadPopoutSchema,
+  PersistedGroupPopoutSchema,
+]);
+
+const PersistedPopoutWindowsSchema = Schema.Array(PersistedPopoutWindowSchema);
+
+export type PersistedPopoutWindow = typeof PersistedPopoutWindowSchema.Type;
 
 export type GroupPopoutTarget =
   | { readonly kind: "server"; readonly threadRef: ScopedThreadRef }
@@ -58,6 +99,8 @@ export type ThreadPopout = SingleThreadPopout | GroupThreadPopout;
  */
 export const useThreadPopoutStore = create<{
   readonly popouts: ReadonlyArray<ThreadPopout>;
+  /** Saved pop-out windows waiting for their threads or groups to arrive after a restart. */
+  readonly pendingRestore: ReadonlyArray<PersistedPopoutWindow>;
   /**
    * The quote each pop-out last went to, by thread key. The main window keeps a quote in its URL;
    * a pop-out must leave that URL alone.
@@ -65,7 +108,7 @@ export const useThreadPopoutStore = create<{
   readonly citations: Readonly<Record<string, ThreadPopoutCitation>>;
   /** The pop-out the user last worked in, by popout key; null when that is the main window. */
   readonly workingKey: string | null;
-}>(() => ({ popouts: [], citations: {}, workingKey: null }));
+}>(() => ({ popouts: [], pendingRestore: [], citations: {}, workingKey: null }));
 
 export interface ThreadPopoutCitation {
   readonly citation: AssistantCitation;
@@ -280,6 +323,169 @@ function watchMainWindowFocus(): void {
   window.addEventListener("focus", () => useThreadPopoutStore.setState({ workingKey: null }));
 }
 
+let watchingMainWindowUnload = false;
+let unloadingMainWindow = false;
+function watchMainWindowUnload(): void {
+  if (watchingMainWindowUnload || typeof window === "undefined") return;
+  watchingMainWindowUnload = true;
+  const markUnloading = () => {
+    unloadingMainWindow = true;
+  };
+  window.addEventListener("beforeunload", markUnloading);
+  window.addEventListener("pagehide", markUnloading);
+}
+
+function serializePopout(popout: ThreadPopout): PersistedPopoutWindow {
+  if (popout.kind === "thread") {
+    return {
+      kind: "thread",
+      environmentId: popout.threadRef.environmentId,
+      threadId: popout.threadRef.threadId,
+    };
+  }
+  return {
+    kind: "group",
+    groups: popout.groups,
+    groupByGroups: popout.groupByGroups,
+    activeThread:
+      popout.activeTarget?.kind === "server"
+        ? {
+            environmentId: popout.activeTarget.threadRef.environmentId,
+            threadId: popout.activeTarget.threadRef.threadId,
+          }
+        : null,
+  };
+}
+
+function dedupePendingRestore(
+  popouts: ReadonlyArray<ThreadPopout>,
+  pending: ReadonlyArray<PersistedPopoutWindow>,
+): ReadonlyArray<PersistedPopoutWindow> {
+  if (pending.length === 0) return pending;
+  const openSingleKeys = new Set<string>();
+  const openGroupIds = new Set<string>();
+  for (const popout of popouts) {
+    if (popout.kind === "thread") {
+      openSingleKeys.add(scopedThreadKey(popout.threadRef));
+    } else {
+      for (const group of popout.groups) openGroupIds.add(group.id);
+    }
+  }
+  const result: PersistedPopoutWindow[] = [];
+  for (const entry of pending) {
+    if (entry.kind === "thread") {
+      const key = scopedThreadKey({
+        environmentId: entry.environmentId,
+        threadId: entry.threadId,
+      });
+      if (!openSingleKeys.has(key)) result.push(entry);
+      continue;
+    }
+    const remainingGroups = entry.groups.filter((group) => !openGroupIds.has(group.id));
+    if (remainingGroups.length === 0) continue;
+    result.push(
+      remainingGroups.length === entry.groups.length
+        ? entry
+        : { ...entry, groups: remainingGroups },
+    );
+  }
+  return result;
+}
+
+function canPersistPopoutWindows(): boolean {
+  return (
+    !unloadingMainWindow &&
+    (threadPopoutsSupported ||
+      typeof globalThis.window?.desktopBridge?.allowThreadPopout === "function")
+  );
+}
+
+let lastPersistedSnapshot: string | null = null;
+
+function syncPersistedPopouts(): void {
+  if (!canPersistPopoutWindows()) return;
+  const { popouts, pendingRestore } = useThreadPopoutStore.getState();
+  const entries = [
+    ...popouts.map(serializePopout),
+    ...dedupePendingRestore(popouts, pendingRestore),
+  ];
+  const serialized = JSON.stringify(entries);
+  if (serialized === lastPersistedSnapshot) return;
+  try {
+    if (entries.length === 0) {
+      removeLocalStorageItem(POPOUT_WINDOWS_STORAGE_KEY);
+    } else {
+      setLocalStorageItem(POPOUT_WINDOWS_STORAGE_KEY, entries, PersistedPopoutWindowsSchema);
+    }
+    lastPersistedSnapshot = serialized;
+  } catch {
+    // Ignore storage quota or restricted storage failures; live windows keep working.
+  }
+}
+
+/** Reads saved pop-out windows from localStorage without throwing on corrupt or legacy entries. */
+export function readPersistedPopouts(): ReadonlyArray<PersistedPopoutWindow> {
+  try {
+    const stored = getLocalStorageItem(POPOUT_WINDOWS_STORAGE_KEY, PersistedPopoutWindowsSchema);
+    if (!stored) return [];
+    const seenSingleKeys = new Set<string>();
+    const seenGroupIds = new Set<string>();
+    const normalized: PersistedPopoutWindow[] = [];
+    for (const entry of stored) {
+      if (entry.kind === "thread") {
+        const key = scopedThreadKey({
+          environmentId: entry.environmentId,
+          threadId: entry.threadId,
+        });
+        if (seenSingleKeys.has(key)) continue;
+        seenSingleKeys.add(key);
+        normalized.push(entry);
+        continue;
+      }
+      const uniqueGroups = entry.groups.filter((group) => {
+        if (seenGroupIds.has(group.id)) return false;
+        seenGroupIds.add(group.id);
+        return true;
+      });
+      if (uniqueGroups.length === 0) continue;
+      normalized.push({ ...entry, groups: uniqueGroups });
+    }
+    return normalized;
+  } catch {
+    return [];
+  }
+}
+
+/** Loads saved pop-out windows into `pendingRestore` on desktop startup. */
+export function hydratePendingPopoutRestores(): ReadonlyArray<PersistedPopoutWindow> {
+  watchMainWindowUnload();
+  const persisted = readPersistedPopouts();
+  const deduped = dedupePendingRestore(useThreadPopoutStore.getState().popouts, persisted);
+  useThreadPopoutStore.setState({ pendingRestore: deduped });
+  return deduped;
+}
+
+/** Removes a restored or obsolete saved entry from `pendingRestore` and updates storage. */
+export function settlePendingPopoutRestore(entry: PersistedPopoutWindow): void {
+  useThreadPopoutStore.setState((state) => {
+    if (!state.pendingRestore.includes(entry)) return state;
+    return { pendingRestore: state.pendingRestore.filter((candidate) => candidate !== entry) };
+  });
+  syncPersistedPopouts();
+}
+
+/** Clears saved pop-out window state (used by tests). */
+export function clearPersistedPopouts(): void {
+  lastPersistedSnapshot = null;
+  unloadingMainWindow = false;
+  useThreadPopoutStore.setState({ pendingRestore: [] });
+  try {
+    removeLocalStorageItem(POPOUT_WINDOWS_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function isThreadPoppedOut(threadRef: ScopedThreadRef): boolean {
   return findThreadPopout(threadRef) !== undefined;
 }
@@ -426,6 +632,7 @@ export function setGroupPopoutTarget(
       citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
     };
   });
+  syncPersistedPopouts();
 }
 
 /**
@@ -471,6 +678,7 @@ export function navigateGroupPopoutHistory(
       citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
     };
   });
+  syncPersistedPopouts();
   return target;
 }
 
@@ -525,6 +733,7 @@ export function setGroupPopoutGrouped(popoutKey: string, groupByGroups: boolean)
       ),
     };
   });
+  syncPersistedPopouts();
 }
 
 function setGroupPopoutFullscreen(key: string, isFullscreen: boolean): void {
@@ -614,10 +823,12 @@ export function addGroupToPopout(
     }
     return {
       popouts: nextPopouts,
+      pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore),
       citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
       workingKey: state.workingKey === removedSourceKey ? null : state.workingKey,
     };
   });
+  syncPersistedPopouts();
   if (closingSource !== null) {
     const sourceToClose: GroupThreadPopout = closingSource;
     sourceToClose.stopMirroringStyles();
@@ -656,6 +867,7 @@ export function removeGroupFromPopout(
       citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
     };
   });
+  syncPersistedPopouts();
 }
 
 interface WindowControlsOverlay extends EventTarget {
@@ -872,12 +1084,18 @@ async function openPopoutWindow<
     // The user closing the window returns its content to the main window.
     child.addEventListener("pagehide", () => closePopoutByKey(key));
     watchMainWindowFocus();
+    watchMainWindowUnload();
     child.addEventListener("focus", () => useThreadPopoutStore.setState({ workingKey: key }));
     // A new window opens in front, but the user can leave it while the chat loads.
-    useThreadPopoutStore.setState((state) => ({
-      popouts: [...state.popouts, popout],
-      workingKey: child.document.hasFocus() ? key : state.workingKey,
-    }));
+    useThreadPopoutStore.setState((state) => {
+      const nextPopouts = [...state.popouts, popout];
+      return {
+        popouts: nextPopouts,
+        pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore),
+        workingKey: child.document.hasFocus() ? key : state.workingKey,
+      };
+    });
+    syncPersistedPopouts();
     pending = null;
     return true;
   } finally {
@@ -922,6 +1140,63 @@ export async function openThreadPopout(
 }
 
 /**
+ * Opens one or more thread groups in a single pop-out window with a sidebar locked to those
+ * groups, or raises the existing window when called with a single already-open group.
+ */
+export async function openGroupsPopout(
+  groups: ReadonlyArray<ThreadGroup>,
+  initialTarget: GroupPopoutTarget | null,
+  loadGroupPopout: () => Promise<typeof import("./components/threadPopoutGroup")>,
+  options?: { readonly groupByGroups?: boolean | undefined },
+): Promise<boolean> {
+  const uniqueGroups: ThreadGroup[] = [];
+  const seenIds = new Set<string>();
+  for (const group of groups) {
+    if (seenIds.has(group.id)) continue;
+    seenIds.add(group.id);
+    uniqueGroups.push(group);
+  }
+  if (uniqueGroups.length === 0) return false;
+  if (uniqueGroups.length === 1) {
+    const onlyGroup = uniqueGroups[0]!;
+    if (revealGroupPopout(onlyGroup.id, initialTarget ?? undefined)) return true;
+    if (openingGroupCancel.has(onlyGroup.id)) return true;
+  }
+  const availableGroups = uniqueGroups.filter(
+    (group) => findGroupPopout(group.id) === undefined && !openingGroupCancel.has(group.id),
+  );
+  if (availableGroups.length === 0) return true;
+  const key = nextGroupPopoutKey();
+  return openPopoutWindow({
+    key,
+    namePrefix: "t3-group-popout",
+    trackButtons: false,
+    onPendingCancel: (cancel) => {
+      for (const group of availableGroups) openingGroupCancel.set(group.id, cancel);
+      return () => {
+        for (const group of availableGroups) {
+          if (openingGroupCancel.get(group.id) === cancel) openingGroupCancel.delete(group.id);
+        }
+      };
+    },
+    load: loadGroupPopout,
+    buildPopout: (base, loaded, initialFullscreen) => ({
+      ...base,
+      kind: "group",
+      groups: availableGroups,
+      activeTarget: initialTarget,
+      history: initialTarget ? [initialTarget] : [],
+      historyIndex: initialTarget ? 0 : -1,
+      recentTargets: initialTarget ? [initialTarget] : [],
+      groupByGroups: options?.groupByGroups ?? true,
+      isFullscreen: initialFullscreen,
+      ChatView: loaded.ChatView,
+      GroupPopoutSidebar: loaded.GroupPopoutSidebar,
+    }),
+  });
+}
+
+/**
  * Opens a thread group in its own window with a sidebar locked to its owned group(s), or raises
  * the window that already owns it.
  */
@@ -930,37 +1205,10 @@ export async function openGroupPopout(
   initialTarget: GroupPopoutTarget | null,
   loadGroupPopout: () => Promise<typeof import("./components/threadPopoutGroup")>,
 ): Promise<boolean> {
-  if (revealGroupPopout(group.id, initialTarget ?? undefined)) return true;
-  if (openingGroupCancel.has(group.id)) return true;
-  const key = nextGroupPopoutKey();
-  return openPopoutWindow({
-    key,
-    namePrefix: "t3-group-popout",
-    trackButtons: false,
-    onPendingCancel: (cancel) => {
-      openingGroupCancel.set(group.id, cancel);
-      return () => {
-        if (openingGroupCancel.get(group.id) === cancel) openingGroupCancel.delete(group.id);
-      };
-    },
-    load: loadGroupPopout,
-    buildPopout: (base, loaded, initialFullscreen) => ({
-      ...base,
-      kind: "group",
-      groups: [group],
-      activeTarget: initialTarget,
-      history: initialTarget ? [initialTarget] : [],
-      historyIndex: initialTarget ? 0 : -1,
-      recentTargets: initialTarget ? [initialTarget] : [],
-      groupByGroups: true,
-      isFullscreen: initialFullscreen,
-      ChatView: loaded.ChatView,
-      GroupPopoutSidebar: loaded.GroupPopoutSidebar,
-    }),
-  });
+  return openGroupsPopout([group], initialTarget, loadGroupPopout);
 }
 
-function closePopoutByKey(key: string): void {
+function closePopoutByKey(key: string, options?: { readonly persist?: boolean }): void {
   const popout = useThreadPopoutStore.getState().popouts.find((entry) => entry.key === key);
   if (!popout) return;
   useThreadPopoutStore.setState((state) => {
@@ -971,14 +1219,19 @@ function closePopoutByKey(key: string): void {
       workingKey: state.workingKey === popout.key ? null : state.workingKey,
     };
   });
+  if (options?.persist !== false) {
+    syncPersistedPopouts();
+  }
   popout.stopMirroringStyles();
   popout.window.close();
 }
 
-/** Closes every pop-out. Nothing draws into them once the part of the app that does is gone. */
+/** Closes every pop-out without clearing saved windows so reloads and route unmounts restore them. */
 export function closeAllThreadPopouts(): void {
   for (const cancel of cancelPendingOpens) cancel();
-  for (const popout of useThreadPopoutStore.getState().popouts) closePopoutByKey(popout.key);
+  for (const popout of useThreadPopoutStore.getState().popouts) {
+    closePopoutByKey(popout.key, { persist: false });
+  }
 }
 
 /** Closes the thread's standalone pop-out window, returning it to the main window. */
