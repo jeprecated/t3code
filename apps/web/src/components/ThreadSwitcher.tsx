@@ -15,6 +15,7 @@ import {
 } from "~/state/entities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "~/state/olderSettledShelf";
 import { primaryServerKeybindingsAtom } from "~/state/server";
+import { revealGroupPopout, revealThreadPopout } from "~/threadPopoutStore";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "~/threadRoutes";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 
@@ -94,9 +95,17 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
       ),
       icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
+        const ref = scopeThreadRef(thread.environmentId, thread.id);
+        if (revealThreadPopout(ref)) return;
+        if (
+          thread.group &&
+          revealGroupPopout(thread.group.id, { kind: "server", threadRef: ref })
+        ) {
+          return;
+        }
         await navigate({
           to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
+          params: buildThreadRouteParams(ref),
         });
       },
     };

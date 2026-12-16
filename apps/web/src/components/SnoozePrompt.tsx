@@ -8,8 +8,10 @@ import { parseTypedSnooze } from "@t3tools/client-runtime/state/thread-settled";
 
 import { useClientSettings } from "../hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
+import { isHtmlElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
+import { DialogWindow } from "./DialogWindow";
 import { formatShortTimestamp, parseTimestampDate } from "../timestampFormat";
 import { pickSnoozePreset, resolveSnoozePresets } from "./Sidebar.snooze";
 import { CommandDialog, CommandDialogPopup, CommandFooter } from "./ui/command";
@@ -91,9 +93,10 @@ const useRequest = create<{ request: Request | null }>(() => ({ request: null })
  */
 export async function requestSnoozeTime(
   environmentId: EnvironmentId,
+  ownerDocument: Document = document,
 ): Promise<SnoozeChoice | null> {
   useRequest.getState().request?.resolve(null);
-  const returnFocus = document.activeElement;
+  const returnFocus = ownerDocument.activeElement;
   const result = await new Promise<PickerResult>((resolve) =>
     useRequest.setState({ request: { resolve, returnFocus, environmentId } }),
   );
@@ -111,16 +114,18 @@ export function SnoozePromptHost() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an unmounted host resolves its pending request, so the shortcut's await never hangs
   useEffect(() => () => finish(null), []);
   return (
-    <CommandDialog
-      open={request !== null}
-      onOpenChange={(open) => {
-        if (!open) finish(null);
-      }}
-    >
-      {request ? (
-        <SnoozePrompt returnFocus={request.returnFocus} environmentId={request.environmentId} />
-      ) : null}
-    </CommandDialog>
+    <DialogWindow open={request !== null} onWindowClosed={() => finish(null)}>
+      <CommandDialog
+        open={request !== null}
+        onOpenChange={(open) => {
+          if (!open) finish(null);
+        }}
+      >
+        {request ? (
+          <SnoozePrompt returnFocus={request.returnFocus} environmentId={request.environmentId} />
+        ) : null}
+      </CommandDialog>
+    </DialogWindow>
   );
 }
 
@@ -204,7 +209,7 @@ function SnoozePrompt(props: {
       aria-label={gt`Snooze thread`}
       className="max-w-md overflow-hidden"
       finalFocus={() => {
-        if (props.returnFocus instanceof HTMLElement && props.returnFocus.isConnected) {
+        if (isHtmlElementOfAnyWindow(props.returnFocus) && props.returnFocus.isConnected) {
           props.returnFocus.focus();
         }
         return false;

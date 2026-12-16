@@ -131,6 +131,7 @@ import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { ThreadGroupIcon } from "./ProjectFavicon";
 import {
   isSidebarNestedLinkClick,
+  lastSidebarJumpThread,
   resolveAdjacentThreadId,
   shouldNavigateAfterThreadPark,
   threadGroupDestinations,
@@ -1204,30 +1205,38 @@ export function GroupPopoutSidebar(props: {
       threadRefByRowKey.set(rowKey, ref);
     }
   };
+  const mainThreads: EnvironmentThreadShell[] = [];
   if (!groupByGroups) {
     pushDraftIds(listedDraftIds);
-    pushThreads(fullPartition.pinnedThreads);
-    pushThreads(fullPartition.activeThreads);
+    mainThreads.push(...fullPartition.pinnedThreads, ...fullPartition.activeThreads);
+    pushThreads(mainThreads);
     pushThreads(shelves.visibleWorkingThreads);
   } else if (groupSections.length === 1) {
     const onlySection = groupSections[0]!;
     pushDrafts(onlySection.group.id);
-    pushThreads(onlySection.pinnedThreads);
-    pushThreads(onlySection.activeThreads);
+    mainThreads.push(...onlySection.pinnedThreads, ...onlySection.activeThreads);
+    pushThreads(mainThreads);
   } else {
     for (const section of groupSections) {
       const collapsed = collapsedGroupIds.has(section.group.id);
       if (!collapsed) pushDrafts(section.group.id);
       const visibleRows = [...section.pinnedThreads, ...section.activeThreads];
-      pushThreads(
-        collapsed
-          ? visibleRows.filter((thread) => threadShellKey(thread) === activeThreadKey)
-          : visibleRows,
-      );
+      const shownRows = collapsed
+        ? visibleRows.filter((thread) => threadShellKey(thread) === activeThreadKey)
+        : visibleRows;
+      mainThreads.push(...shownRows);
+      pushThreads(shownRows);
     }
   }
   pushThreads(shelves.visibleSnoozedThreads);
   pushThreads(shelves.renderedSettledThreads);
+
+  const lastJumpThread = lastSidebarJumpThread({
+    mainThreads,
+    workingThreads: shelves.visibleWorkingThreads,
+    workingShelfExpanded: !groupByGroups && workingShelfExpanded,
+  });
+  const lastJumpThreadKey = lastJumpThread === null ? null : threadShellKey(lastJumpThread);
 
   const activeRowKey =
     activeDraftId !== null ? `draft:${activeDraftId}` : (activeThreadKey ?? null);
@@ -1338,13 +1347,14 @@ export function GroupPopoutSidebar(props: {
       matchCommand: (candidate) =>
         capture
           ? threadTraversalDirectionFromCommand(candidate) !== null
-          : threadJumpIndexFromCommand(candidate) !== null,
+          : candidate === "thread.jump.last" || threadJumpIndexFromCommand(candidate) !== null,
       readContext: () =>
         threadShortcutContext(activeThreadRef, { doc: ownerWindow.document, popout: true }),
     });
     const traversalDirection = capture ? threadTraversalDirectionFromCommand(command) : null;
+    const jumpLast = !capture && command === "thread.jump.last";
     const jumpIndex = capture ? null : threadJumpIndexFromCommand(command ?? "");
-    if (traversalDirection === null && jumpIndex === null) return;
+    if (traversalDirection === null && jumpIndex === null && !jumpLast) return;
     if (blockConfirmationShortcut(event)) return;
 
     const targetRowKey =
@@ -1354,7 +1364,9 @@ export function GroupPopoutSidebar(props: {
             currentThreadId: activeRowKey,
             direction: traversalDirection,
           })
-        : (orderedRowKeys[jumpIndex!] ?? null);
+        : jumpLast
+          ? lastJumpThreadKey
+          : (orderedRowKeys[jumpIndex!] ?? null);
     if (!targetRowKey) return;
     const targetDraftId = draftIdByRowKey.get(targetRowKey);
     const targetThreadRef = threadRefByRowKey.get(targetRowKey);

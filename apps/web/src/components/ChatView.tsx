@@ -3334,7 +3334,7 @@ export default function ChatView(props: ChatViewProps) {
       "composer.project": ({ event }) => {
         // The draft heading owns the project menu; it is absent once a thread exists.
         const trigger = draftId
-          ? document.querySelector<HTMLElement>("[data-draft-project-trigger]")
+          ? ownerDocument.querySelector<HTMLElement>("[data-draft-project-trigger]")
           : null;
         if (!trigger) return false;
         if (event.repeat) return;

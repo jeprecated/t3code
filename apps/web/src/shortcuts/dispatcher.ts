@@ -175,7 +175,10 @@ export function runMainWindowCommand(command: KeybindingCommand, event: Keyboard
   for (const scopes of [captureScopes, globalScopes] as const) {
     for (let index = scopes.length - 1; index >= 0; index -= 1) {
       const scope = scopes[index];
-      const handler = scope?.options.view === undefined ? scope?.commands[command] : undefined;
+      const handler =
+        scope?.options.view === undefined
+          ? (scope?.commands[command] ?? scope?.options.fallback?.(command))
+          : undefined;
       if (!handler || (scope?.options.when && !scope.options.when(event))) continue;
       if (handler(event) !== false) return true;
     }

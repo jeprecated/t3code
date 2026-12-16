@@ -11,6 +11,7 @@ import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/Comman
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
+import { isElementOfAnyWindow } from "../lib/ownerWindow";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -97,7 +98,7 @@ export function installCommandPaletteCommands(
       capture: true,
       when: (event) =>
         isCommandPaletteMounted() &&
-        !(event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]")),
+        !(isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]")),
       context: routeContext,
     },
   );

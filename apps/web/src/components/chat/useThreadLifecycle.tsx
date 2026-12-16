@@ -370,7 +370,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     const threadRef = activeThreadRef;
     const snoozedUntil =
       preset === null
-        ? (await requestSnoozeTime(threadRef.environmentId))?.snoozedUntil
+        ? (await requestSnoozeTime(threadRef.environmentId, view.document))?.snoozedUntil
         : resolveSnoozePreset(preset, new Date())?.snoozedUntil;
     if (!snoozedUntil) return;
     const result = await snoozeThread(threadRef, snoozedUntil);

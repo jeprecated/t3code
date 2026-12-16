@@ -59,6 +59,7 @@ import {
   workspaceAreaProps,
 } from "../lib/workspaceFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
+import { newThreadPresetIdFromCommand } from "../newThreadPresets";
 import { usePanelAnimationSettings } from "../panelAnimations";
 import {
   selectThreadRightPanelState,
@@ -282,6 +283,7 @@ const SINGLE_POPOUT_MAIN_WINDOW_COMMANDS = [
   "chat.new",
   "chat.newLocal",
   "chat.newWithoutProject",
+  "chat.newFromPreset",
   "usage.open",
   "theme.select",
   "themeEditor.toggle",
@@ -295,6 +297,7 @@ const GROUP_POPOUT_MAIN_WINDOW_COMMANDS = [
   "filePicker.toggle",
   "projectSearch.toggle",
   "chat.newWithoutProject",
+  "chat.newFromPreset",
   "usage.open",
   "theme.select",
   "themeEditor.toggle",
@@ -383,10 +386,27 @@ function startPopoutWindow(
   view.addEventListener("input", onInput, true);
   const stops = [
     startWorkspaceFocusIn(view.document),
-    registerCommands(commands, { view, context: readContext }),
+    registerCommands(commands, {
+      view,
+      context: readContext,
+      fallback: (command) => {
+        if (newThreadPresetIdFromCommand(command) === null) return undefined;
+        return (event) => {
+          if (!runMainWindowCommand(command, event)) return false;
+          void window.desktopBridge?.revealWindow();
+        };
+      },
+    }),
     // Capture phase, so the key also leaves widgets that swallow keys, such as the terminal.
     registerCommands(
-      { "workspace.focusNext": moveFocus(1), "workspace.focusPrevious": moveFocus(-1) },
+      {
+        "workspace.focusNext": moveFocus(1),
+        "workspace.focusPrevious": moveFocus(-1),
+        "threadSwitcher.toggle": (event) => {
+          if (!runMainWindowCommand("threadSwitcher.toggle", event)) return false;
+          void window.desktopBridge?.revealWindow();
+        },
+      },
       { view, capture: true, context: readContext },
     ),
     registerCommands(
