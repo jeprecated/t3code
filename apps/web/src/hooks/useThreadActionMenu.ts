@@ -45,6 +45,7 @@ import {
   returnThreadToMainWindow,
 } from "../threadPopoutActions";
 import {
+  findGroupPopout,
   isGroupPoppedOut,
   isSingleThreadPoppedOut,
   threadPopoutsSupported,
@@ -303,6 +304,9 @@ export function useThreadActionMenu(input: {
               worktreePath: thread.worktreePath,
               envMode: thread.worktreePath ? "worktree" : "local",
               startFromOrigin: false,
+              ...(thread.group && findGroupPopout(thread.group.id)?.window === ownerWindow
+                ? { group: thread.group }
+                : {}),
             }),
           );
           if (result._tag === "Failure") {

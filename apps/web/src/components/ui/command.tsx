@@ -77,7 +77,8 @@ const canFocus = (el: HTMLElement | null): el is HTMLElement =>
   el.checkVisibility({ visibilityProperty: true });
 // Rendered inside the portal, so it mounts each time the palette opens.
 function CloseOpenPopups({ triggerRef }: { triggerRef: React.RefObject<HTMLElement | null> }) {
-  const ownerDocument = useOwnerWindow().document;
+  const ownerWindow = useOwnerWindow();
+  const ownerDocument = ownerWindow.document;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- capture the open popup trigger before focus moves or popups close
   useLayoutEffect(() => {
     const byId = (el: Element) =>
@@ -88,7 +89,7 @@ function CloseOpenPopups({ triggerRef }: { triggerRef: React.RefObject<HTMLEleme
     triggerRef.current = open.find((el) => !el.closest(POPUP) && byId(el)?.closest(POPUP)) ?? null;
   }, [ownerDocument, triggerRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before the palette would stay drawn above it
-  useEffect(closeOpenPopups, []);
+  useEffect(() => closeOpenPopups(ownerWindow), [ownerWindow]);
   return null;
 }
 

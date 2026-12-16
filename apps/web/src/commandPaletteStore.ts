@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 
 import {
@@ -27,12 +27,34 @@ let returnFocus: {
   focusRequest: number;
 } | null = null;
 
+let paletteOwnerWindow: Window =
+  typeof window !== "undefined" ? window : (undefined as unknown as Window);
+const paletteOwnerWindowListeners = new Set<() => void>();
+function setPaletteOwnerWindow(next: Window): void {
+  if (paletteOwnerWindow === next) return;
+  paletteOwnerWindow = next;
+  for (const listener of paletteOwnerWindowListeners) listener();
+}
+
+/** The native `Window` that currently owns the open Command Palette session. */
+export function useCommandPaletteOwnerWindow(): Window {
+  return useSyncExternalStore(
+    (listener) => {
+      paletteOwnerWindowListeners.add(listener);
+      return () => paletteOwnerWindowListeners.delete(listener);
+    },
+    () => paletteOwnerWindow,
+    () => window,
+  );
+}
+
 export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
   const state = useCommandPaletteStore.getState();
   const next = reduceCommandPaletteUiState(state, action);
   const openingOrSwitchingWindow = next.open && (!state.open || next.session !== state.session);
   if (openingOrSwitchingWindow) {
     const ownerWindow = workingThreadPopoutWindow() ?? window;
+    setPaletteOwnerWindow(ownerWindow);
     const activeEl = ownerWindow.document.activeElement;
     // The workspace turns inert before the popup mounts, which blurs the opener.
     if (!state.open || returnFocus?.ownerWindow !== ownerWindow) {

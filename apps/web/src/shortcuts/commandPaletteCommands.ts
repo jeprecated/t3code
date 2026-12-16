@@ -69,6 +69,7 @@ export function installCommandPaletteCommands(
       when: isCommandPaletteShortcutEvent,
       onKeyDown: (event) => {
         if (event.key !== "Escape") return false;
+        if (!isCommandPalettePopupMounted(window)) return false;
         const { open, mode } = useCommandPaletteStore.getState();
         if (!open || mode === "command") return false;
         consume(event);
