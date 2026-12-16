@@ -70,6 +70,7 @@ import { configuredHostedAppUrl } from "../hostedPairing";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
+  threadJumpCommandForIndex,
   threadJumpIndexFromCommand,
   threadTraversalDirectionFromCommand,
 } from "../keybindings";
@@ -100,6 +101,7 @@ import {
   isInsideKeybindingCapture,
   registerCommands,
 } from "../shortcuts/dispatcher";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   readEnvironmentThreadGroupsEnabled,
   readThreadShell,
@@ -110,14 +112,17 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
-import { threadEnvironment } from "../state/threads";
+import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { textDirection } from "../textDirection";
 import { popOutThread, returnThreadToMainWindow } from "../threadPopoutActions";
 import {
+  cycleGroupPopoutRecentTarget,
   findGroupPopoutByKey,
   isSingleThreadPoppedOut,
+  navigateGroupPopoutHistory,
   threadPopoutsSupported,
+  useThreadPopoutStore,
   type GroupPopoutTarget,
 } from "../threadPopoutStore";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
@@ -131,6 +136,7 @@ import {
   threadGroupDestinations,
   threadShortcutContext,
   useSnoozeWakeClock,
+  useThreadJumpHintsVisible,
   type SidebarSection,
   type ThreadGroupDestination,
 } from "./Sidebar.logic";
@@ -140,6 +146,7 @@ import {
   snoozeWakeLabel,
   type SnoozePreset,
 } from "./Sidebar.snooze";
+import { type SidebarRouteReveal, useActiveRowReveal } from "./sidebar/routeReveal";
 import {
   SidebarDraftBlock,
   useDraftTerminalLabels,
@@ -1176,6 +1183,145 @@ export function GroupPopoutSidebar(props: {
     };
   }, [attemptSettle, attemptSnooze, ownerWindow, planNextThread]);
 
+  const orderedRowKeys: string[] = [];
+  const draftIdByRowKey = new Map<string, DraftId>();
+  const threadRefByRowKey = new Map<string, ScopedThreadRef>();
+  const pushDraftIds = (draftIds: readonly DraftId[]) => {
+    for (const draftId of draftIds) {
+      const rowKey = `draft:${draftId}`;
+      orderedRowKeys.push(rowKey);
+      draftIdByRowKey.set(rowKey, draftId);
+    }
+  };
+  const pushDrafts = (groupId: string) => {
+    pushDraftIds(listedDraftIdsByGroup.get(groupId) ?? EMPTY_DRAFT_IDS);
+  };
+  const pushThreads = (threads: readonly EnvironmentThreadShell[]) => {
+    for (const thread of threads) {
+      const ref = scopeThreadRef(thread.environmentId, thread.id);
+      const rowKey = scopedThreadKey(ref);
+      orderedRowKeys.push(rowKey);
+      threadRefByRowKey.set(rowKey, ref);
+    }
+  };
+  if (!groupByGroups) {
+    pushDraftIds(listedDraftIds);
+    pushThreads(fullPartition.pinnedThreads);
+    pushThreads(fullPartition.activeThreads);
+    pushThreads(shelves.visibleWorkingThreads);
+  } else if (groupSections.length === 1) {
+    const onlySection = groupSections[0]!;
+    pushDrafts(onlySection.group.id);
+    pushThreads(onlySection.pinnedThreads);
+    pushThreads(onlySection.activeThreads);
+  } else {
+    for (const section of groupSections) {
+      const collapsed = collapsedGroupIds.has(section.group.id);
+      if (!collapsed) pushDrafts(section.group.id);
+      const visibleRows = [...section.pinnedThreads, ...section.activeThreads];
+      pushThreads(
+        collapsed
+          ? visibleRows.filter((thread) => threadShellKey(thread) === activeThreadKey)
+          : visibleRows,
+      );
+    }
+  }
+  pushThreads(shelves.visibleSnoozedThreads);
+  pushThreads(shelves.renderedSettledThreads);
+
+  const activeRowKey =
+    activeDraftId !== null ? `draft:${activeDraftId}` : (activeThreadKey ?? null);
+  const [routeReveal] = useState<SidebarRouteReveal>(() => ({
+    observedKey: null,
+    pendingKey: null,
+  }));
+  const revealActiveRow = useActiveRowReveal(routeReveal, activeRowKey);
+
+  const jumpLabelByKey = new Map<string, string>();
+  for (const [index, rowKey] of orderedRowKeys.entries()) {
+    const jumpCommand = threadJumpCommandForIndex(index);
+    if (!jumpCommand) break;
+    const label = shortcutLabelForCommand(keybindings, jumpCommand);
+    if (label) jumpLabelByKey.set(rowKey, label);
+  }
+  const showJumpHints = useThreadJumpHintsVisible(keybindings, activeTarget?.threadRef ?? null, {
+    view: ownerWindow,
+    popout: true,
+  });
+  const draftJumpLabelById = showJumpHints
+    ? new Map(
+        listedDraftIds.flatMap((id) => {
+          const label = jumpLabelByKey.get(`draft:${id}`);
+          return label ? [[id, label] as const] : [];
+        }),
+      )
+    : null;
+
+  const revealShelfForTarget = useStableCallback((target: GroupPopoutTarget) => {
+    if (target.kind !== "server") return;
+    const targetKey = scopedThreadKey(target.threadRef);
+    if (
+      !groupByGroups &&
+      fullPartition.workingThreads.some((t) => threadShellKey(t) === targetKey)
+    ) {
+      setWorkingShelfExpanded(true);
+    } else if (fullPartition.snoozedThreads.some((t) => threadShellKey(t) === targetKey)) {
+      setSnoozedShelfExpanded(true);
+    } else if (fullPartition.settledThreads.some((t) => threadShellKey(t) === targetKey)) {
+      setSettledShelfExpanded(true);
+    }
+  });
+
+  const resolveValidPopoutTarget = useStableCallback(
+    (target: GroupPopoutTarget): GroupPopoutTarget | null => {
+      const hiddenKeys = appAtomRegistry.get(environmentThreadShells.hiddenThreadKeysAtom);
+      if (target.kind === "server") {
+        const shell = readThreadShell(target.threadRef);
+        if (
+          shell === null ||
+          shell.archivedAt !== null ||
+          shell.deletedAt != null ||
+          hiddenKeys.has(threadKey(target.threadRef)) ||
+          !ownedGroupIdSet.has(shell.group?.id ?? "")
+        ) {
+          return null;
+        }
+        return target;
+      }
+      const draftStore = useComposerDraftStore.getState();
+      const session = draftStore.getDraftSession(target.draftId);
+      if (session !== null) {
+        const ref = session.promotedTo ?? scopeThreadRef(session.environmentId, session.threadId);
+        if (hiddenKeys.has(threadKey(ref)) || !ownedGroupIdSet.has(session.group?.id ?? "")) {
+          return null;
+        }
+        return { kind: "draft", draftId: target.draftId, threadRef: ref };
+      }
+      const promotedRef = draftStore.getPromotedDraftRedirect(target.draftId) ?? target.threadRef;
+      const promotedShell = readThreadShell(promotedRef);
+      if (
+        promotedShell === null ||
+        promotedShell.archivedAt !== null ||
+        promotedShell.deletedAt != null ||
+        hiddenKeys.has(threadKey(promotedRef)) ||
+        !ownedGroupIdSet.has(promotedShell.group?.id ?? "")
+      ) {
+        return null;
+      }
+      return { kind: "server", threadRef: promotedRef };
+    },
+  );
+
+  const navigateHistory = useStableCallback((direction: -1 | 1) => {
+    const landed = navigateGroupPopoutHistory(popoutKey, direction, resolveValidPopoutTarget);
+    if (landed !== null) revealShelfForTarget(landed);
+  });
+
+  const cycleRecentTarget = useStableCallback((direction: 1 | -1) => {
+    const landed = cycleGroupPopoutRecentTarget(popoutKey, direction, resolveValidPopoutTarget);
+    if (landed !== null) revealShelfForTarget(landed);
+  });
+
   const handleNavigationShortcut = useStableCallback((event: KeyboardEvent, capture: boolean) => {
     if (
       event.defaultPrevented ||
@@ -1201,60 +1347,11 @@ export function GroupPopoutSidebar(props: {
     if (traversalDirection === null && jumpIndex === null) return;
     if (blockConfirmationShortcut(event)) return;
 
-    const orderedRowKeys: string[] = [];
-    const draftIdByRowKey = new Map<string, DraftId>();
-    const threadRefByRowKey = new Map<string, ScopedThreadRef>();
-    const pushDraftIds = (draftIds: readonly DraftId[]) => {
-      for (const draftId of draftIds) {
-        const rowKey = `draft:${draftId}`;
-        orderedRowKeys.push(rowKey);
-        draftIdByRowKey.set(rowKey, draftId);
-      }
-    };
-    const pushDrafts = (groupId: string) => {
-      pushDraftIds(listedDraftIdsByGroup.get(groupId) ?? EMPTY_DRAFT_IDS);
-    };
-    const pushThreads = (threads: readonly EnvironmentThreadShell[]) => {
-      for (const thread of threads) {
-        const ref = scopeThreadRef(thread.environmentId, thread.id);
-        const rowKey = scopedThreadKey(ref);
-        orderedRowKeys.push(rowKey);
-        threadRefByRowKey.set(rowKey, ref);
-      }
-    };
-
-    if (!groupByGroups) {
-      pushDraftIds(listedDraftIds);
-      pushThreads(fullPartition.pinnedThreads);
-      pushThreads(fullPartition.activeThreads);
-      pushThreads(shelves.visibleWorkingThreads);
-    } else if (groupSections.length === 1) {
-      const onlySection = groupSections[0]!;
-      pushDrafts(onlySection.group.id);
-      pushThreads(onlySection.pinnedThreads);
-      pushThreads(onlySection.activeThreads);
-    } else {
-      for (const section of groupSections) {
-        const collapsed = collapsedGroupIds.has(section.group.id);
-        if (!collapsed) pushDrafts(section.group.id);
-        const visibleRows = [...section.pinnedThreads, ...section.activeThreads];
-        pushThreads(
-          collapsed
-            ? visibleRows.filter((thread) => threadShellKey(thread) === activeThreadKey)
-            : visibleRows,
-        );
-      }
-    }
-    pushThreads(shelves.visibleSnoozedThreads);
-    pushThreads(shelves.renderedSettledThreads);
-
-    const currentRowKey =
-      activeDraftId !== null ? `draft:${activeDraftId}` : (activeThreadKey ?? null);
     const targetRowKey =
       traversalDirection !== null
         ? resolveAdjacentThreadId({
             threadIds: orderedRowKeys,
-            currentThreadId: currentRowKey,
+            currentThreadId: activeRowKey,
             direction: traversalDirection,
           })
         : (orderedRowKeys[jumpIndex!] ?? null);
@@ -1274,16 +1371,17 @@ export function GroupPopoutSidebar(props: {
     event.stopPropagation();
     onToggleGroupByGroups();
   });
-  const readToggleGroupsContext = useStableCallback(() =>
-    threadShortcutContext(activeTarget?.threadRef ?? null, {
+  const readToggleGroupsContext = useStableCallback(() => ({
+    ...threadShortcutContext(activeTarget?.threadRef ?? null, {
       doc: ownerWindow.document,
       popout: true,
     }),
-  );
+    usagePageOpen: false,
+  }));
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this pop-out window's shortcut for toggling grouped vs flat sidebar view
-  useEffect(
-    () =>
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this pop-out window's group toggle, navigation history, and recent-thread shortcuts
+  useEffect(() => {
+    const disposers = [
       registerCommands(
         { "sidebar.toggleGroups": handleToggleGroupsShortcut },
         {
@@ -1293,8 +1391,67 @@ export function GroupPopoutSidebar(props: {
           context: readToggleGroupsContext,
         },
       ),
-    [handleToggleGroupsShortcut, ownerWindow, readToggleGroupsContext],
-  );
+      registerCommands(
+        {
+          "navigation.back": (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            navigateHistory(-1);
+          },
+          "navigation.forward": (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            navigateHistory(1);
+          },
+          "thread.recent.next": (event) => {
+            if (isCommandPaletteOpen(ownerWindow)) return false;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) cycleRecentTarget(1);
+          },
+          "thread.recent.previous": (event) => {
+            if (isCommandPaletteOpen(ownerWindow)) return false;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) cycleRecentTarget(-1);
+          },
+        },
+        {
+          view: ownerWindow,
+          capture: true,
+          when: (event) => !isInsideKeybindingCapture(event.target),
+          context: readToggleGroupsContext,
+        },
+      ),
+    ];
+    const onMouseUp = (event: MouseEvent) => {
+      if (event.button === 3) {
+        event.preventDefault();
+        navigateHistory(-1);
+      } else if (event.button === 4) {
+        event.preventDefault();
+        navigateHistory(1);
+      }
+    };
+    ownerWindow.addEventListener("mouseup", onMouseUp, true);
+    const unsubscribeMenu = window.desktopBridge?.onMenuAction((action) => {
+      if (useThreadPopoutStore.getState().workingKey !== popoutKey) return;
+      if (action === "navigation.back") navigateHistory(-1);
+      else if (action === "navigation.forward") navigateHistory(1);
+    });
+    return () => {
+      for (const dispose of disposers) dispose();
+      ownerWindow.removeEventListener("mouseup", onMouseUp, true);
+      unsubscribeMenu?.();
+    };
+  }, [
+    cycleRecentTarget,
+    handleToggleGroupsShortcut,
+    navigateHistory,
+    ownerWindow,
+    popoutKey,
+    readToggleGroupsContext,
+  ]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to this pop-out window's keydown for previous/next thread traversal and numbered jumps
   useEffect(() => {
@@ -1739,9 +1896,10 @@ export function GroupPopoutSidebar(props: {
         }
         wokeAt={threadWokeAt(thread, { now: preciseNow })}
         isActive={activeThreadKey === threadKey}
+        revealRef={activeThreadKey === threadKey ? revealActiveRow : undefined}
         isRouteThread={activeThreadKey === threadKey}
         readOpensPullRequestsInRightPanel={NEVER_OPEN_PR_IN_RIGHT_PANEL}
-        jumpLabel={null}
+        jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
         environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
         environmentMachine={environmentMachineById.get(thread.environmentId) ?? "server"}
         project={projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null}
@@ -2053,11 +2211,12 @@ export function GroupPopoutSidebar(props: {
                   }
                   routeDraftComposer={routeDraftComposer}
                   terminalLabels={draftTerminalLabels}
-                  jumpLabelByDraftId={null}
+                  jumpLabelByDraftId={draftJumpLabelById}
                   projectByKey={projectByKey}
                   projectIconFallbacksByKey={projectIconFallbacksByKey}
                   projectDisplayNameByKey={projectDisplayNameByKey}
                   routeDraftId={activeDraftId}
+                  revealRef={revealActiveRow}
                   layout={rowLayout}
                   onNavigateToDraft={selectDraft}
                   onDraftContextMenu={handleDraftContextMenu}
@@ -2135,11 +2294,12 @@ export function GroupPopoutSidebar(props: {
                         draftIds={listedDraftIdsByGroup.get(group.id) ?? EMPTY_DRAFT_IDS}
                         routeDraftComposer={routeDraftComposer}
                         terminalLabels={draftTerminalLabels}
-                        jumpLabelByDraftId={null}
+                        jumpLabelByDraftId={draftJumpLabelById}
                         projectByKey={projectByKey}
                         projectIconFallbacksByKey={projectIconFallbacksByKey}
                         projectDisplayNameByKey={projectDisplayNameByKey}
                         routeDraftId={activeDraftId}
+                        revealRef={revealActiveRow}
                         layout={rowLayout}
                         onNavigateToDraft={selectDraft}
                         onDraftContextMenu={handleDraftContextMenu}

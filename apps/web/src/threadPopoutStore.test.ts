@@ -18,10 +18,12 @@ import {
   addGroupToPopout,
   closeGroupPopoutWindow,
   closeThreadPopout,
+  cycleGroupPopoutRecentTarget,
   findGroupPopout,
   findSingleThreadPopout,
   isSingleThreadPoppedOut,
   isThreadPoppedOut,
+  navigateGroupPopoutHistory,
   removeGroupFromPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
@@ -71,12 +73,16 @@ function makeGroupPopout(
     readonly activeTarget?: GroupThreadPopout["activeTarget"];
   } = {},
 ): GroupThreadPopout {
+  const initialTarget = options.activeTarget ?? { kind: "server", threadRef: threadA };
   return {
     kind: "group",
     key: options.key ?? "thread-groups:1",
     name: `t3-group-popout:${options.key ?? "1"}`,
     groups: options.groups ?? [groupOne],
-    activeTarget: options.activeTarget ?? { kind: "server", threadRef: threadA },
+    activeTarget: initialTarget,
+    history: initialTarget ? [initialTarget] : [],
+    historyIndex: initialTarget ? 0 : -1,
+    recentTargets: initialTarget ? [initialTarget] : [],
     groupByGroups: true,
     isFullscreen: false,
     window: makeFakeWindow(),
@@ -257,5 +263,49 @@ describe("threadPopoutStore group ownership", () => {
     const second = selectGroupPopoutDraftIds(draftsByKey, [groupOne.id, groupTwo.id]);
     expect(first).toEqual([DraftId.make("draft-2"), DraftId.make("draft-1")]);
     expect(shallow(first, second)).toBe(true);
+  });
+
+  it("navigates per-window back/forward history and recent targets while skipping stale entries and rewriting promoted drafts", () => {
+    const win = makeGroupPopout({
+      key: "thread-groups:history",
+      groups: [groupOne],
+      activeTarget: { kind: "server", threadRef: threadA },
+    });
+    useThreadPopoutStore.setState({ popouts: [win], citations: {}, workingKey: win.key });
+
+    setGroupPopoutTarget(win.key, { kind: "server", threadRef: threadB });
+    setGroupPopoutTarget(win.key, { kind: "draft", draftId, threadRef: draftThreadRef });
+    // Draft promotion replaces the draft entry in place rather than pushing a duplicate history step.
+    setGroupPopoutTarget(win.key, { kind: "server", threadRef: threadC }, { replace: true });
+
+    const valid = (target: GroupThreadPopout["activeTarget"]) => target;
+    expect(navigateGroupPopoutHistory(win.key, -1, valid)).toEqual({
+      kind: "server",
+      threadRef: threadB,
+    });
+    expect(navigateGroupPopoutHistory(win.key, -1, valid)).toEqual({
+      kind: "server",
+      threadRef: threadA,
+    });
+    expect(navigateGroupPopoutHistory(win.key, -1, valid)).toBeNull();
+
+    // Forward skips stale threadB and lands directly on promoted threadC.
+    expect(
+      navigateGroupPopoutHistory(win.key, 1, (target) =>
+        target.kind === "server" && scopedThreadKey(target.threadRef) === scopedThreadKey(threadB)
+          ? null
+          : target,
+      ),
+    ).toEqual({ kind: "server", threadRef: threadC });
+    expect(navigateGroupPopoutHistory(win.key, 1, valid)).toBeNull();
+
+    // Recent-target cycling flips between threadC and threadA while skipping stale threadB.
+    expect(
+      cycleGroupPopoutRecentTarget(win.key, 1, (target) =>
+        target.kind === "server" && scopedThreadKey(target.threadRef) === scopedThreadKey(threadB)
+          ? null
+          : target,
+      ),
+    ).toEqual({ kind: "server", threadRef: threadA });
   });
 });

@@ -21,12 +21,15 @@ export function isTerminalFocused(doc: Document = document): boolean {
   return getTerminalFocusOwner(doc) !== null;
 }
 
-export function subscribeToTerminalFocusChanges(listener: () => void): () => void {
-  window.addEventListener("focusin", listener, true);
-  window.addEventListener("focusout", listener, true);
+export function subscribeToTerminalFocusChanges(
+  listener: () => void,
+  view: Window = window,
+): () => void {
+  view.addEventListener("focusin", listener, true);
+  view.addEventListener("focusout", listener, true);
   return () => {
-    window.removeEventListener("focusin", listener, true);
-    window.removeEventListener("focusout", listener, true);
+    view.removeEventListener("focusin", listener, true);
+    view.removeEventListener("focusout", listener, true);
   };
 }
 

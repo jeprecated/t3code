@@ -131,6 +131,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
   isActive: boolean;
+  revealRef?: ((row: HTMLElement, rowKey: string) => (() => void) | undefined) | undefined;
   jumpLabel: string | null;
   cardHeight: string;
   onNavigate: (draftId: DraftId) => void;
@@ -142,7 +143,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   ) => void;
   onFileDrop: (draftId: DraftId, files: File[]) => void;
 }) {
-  const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate } = props;
+  const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate, revealRef } = props;
+  const rowRef = (row: HTMLElement | null) =>
+    row === null ? undefined : revealRef?.(row, `draft:${draftId}`);
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
   const resolve = useMessages();
@@ -220,6 +223,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   return (
     <li className="list-none py-0.5">
       <div
+        ref={rowRef}
         role="button"
         tabIndex={0}
         data-sidebar-row={`draft:${draftId}`}
@@ -364,6 +368,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectIconFallbacksByKey?: ReadonlyMap<string, ReadonlyArray<EnvironmentProject>>;
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
+  revealRef?: ((row: HTMLElement, rowKey: string) => (() => void) | undefined) | undefined;
   layout: SidebarRowLayout;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
@@ -414,6 +419,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             }
             projectDisplayName={props.projectDisplayNameByKey.get(projectKey) ?? null}
             isActive={draftId === props.routeDraftId}
+            revealRef={draftId === props.routeDraftId ? props.revealRef : undefined}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
             onNavigate={props.onNavigateToDraft}

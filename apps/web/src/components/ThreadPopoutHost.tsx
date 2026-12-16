@@ -10,6 +10,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import {
   AuthOrchestrationOperateScope,
+  AuthPreviewOperateScope,
+  type EnvironmentId,
   type KeybindingCommand,
   type ScopedThreadRef,
   type ThreadGroup,
@@ -22,9 +24,15 @@ import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore }
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 
+import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { ComposerHandleContext } from "../composerHandleContext";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
+import {
+  releaseThreadUndoShortcut,
+  threadUndoClaimsShortcut,
+  undoLatestThreadAction,
+} from "../hooks/showThreadUndoNotice";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { useClientSettings } from "../hooks/useSettings";
@@ -32,10 +40,17 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import {
   isRichTextBoldShortcut,
   isSidebarToggleShortcut,
+  resolveShortcutCommand,
   shortcutLabelForCommand,
+  type ShortcutMatchContext,
 } from "../keybindings";
+import { isEditableFocused } from "../lib/editableFocus";
 import { OwnerWindowContext, isElementOfAnyWindow } from "../lib/ownerWindow";
-import { isPreviewFocused } from "../lib/previewFocus";
+import {
+  isBrowserSurfaceFocused,
+  isPanelFindAvailable,
+  isPreviewFocused,
+} from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isMacPlatform } from "../lib/utils";
 import {
@@ -43,6 +58,7 @@ import {
   startWorkspaceFocusIn,
   workspaceAreaProps,
 } from "../lib/workspaceFocus";
+import { isModelPickerOpen } from "../modelPickerVisibility";
 import { usePanelAnimationSettings } from "../panelAnimations";
 import {
   selectThreadRightPanelState,
@@ -107,7 +123,7 @@ import {
 } from "../threadRoutes";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import { ConfirmDialogHost } from "./ConfirmDialogHost";
-import { dispatchPreviewAction } from "./preview/previewActionBus";
+import { dispatchPreviewAction, type PreviewAction } from "./preview/previewActionBus";
 import {
   clampThreadSidebarWidth,
   resolveInitialThreadSidebarWidth,
@@ -267,6 +283,9 @@ const SINGLE_POPOUT_MAIN_WINDOW_COMMANDS = [
   "chat.newLocal",
   "chat.newWithoutProject",
   "usage.open",
+  "theme.select",
+  "themeEditor.toggle",
+  "view.reopenClosed",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 
 // In a group pop-out, app-wide pickers still bring the main window forward; new-thread shortcuts
@@ -277,16 +296,33 @@ const GROUP_POPOUT_MAIN_WINDOW_COMMANDS = [
   "projectSearch.toggle",
   "chat.newWithoutProject",
   "usage.open",
+  "theme.select",
+  "themeEditor.toggle",
+  "view.reopenClosed",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 
+const POPOUT_MODIFIER_KEYS = new Set(["Alt", "Control", "Meta", "Shift"]);
+
 /**
- * A pop-out window's own keys and focus: moving between its areas, and the app-wide commands,
- * which run in the main window. The chat registers its thread's commands itself.
+ * A pop-out window's own keys and focus: moving between its areas, preview controls, thread undo,
+ * and the app-wide commands, which run in the main window. The chat registers its thread's commands itself.
  */
 function startPopoutWindow(
   view: Window,
-  options?: { readonly onNewThreadInGroup?: () => boolean },
+  options?: {
+    readonly onNewThreadInGroup?: () => boolean;
+    readonly readContext?: () => Partial<ShortcutMatchContext>;
+    readonly readEnvironmentId?: () => EnvironmentId | null;
+  },
 ): () => void {
+  const readContext = () => ({
+    usagePageOpen: false,
+    ...options?.readContext?.(),
+  });
+  const canOperatePreview = () => {
+    const environmentId = options?.readEnvironmentId?.() ?? null;
+    return environmentId !== null && readEnvironmentScope(environmentId, AuthPreviewOperateScope);
+  };
   const commands: CommandHandlers = {};
   const forwarded = options?.onNewThreadInGroup
     ? GROUP_POPOUT_MAIN_WINDOW_COMMANDS
@@ -297,6 +333,9 @@ function startPopoutWindow(
       void window.desktopBridge?.revealWindow();
     };
   }
+  commands["appearance.cycle"] = (event) => {
+    if (!runMainWindowCommand("appearance.cycle", event)) return false;
+  };
   if (options?.onNewThreadInGroup) {
     const startInGroup = (event: KeyboardEvent) => {
       if (event.repeat) return;
@@ -307,6 +346,12 @@ function startPopoutWindow(
     commands["chat.new"] = startInGroup;
     commands["chat.newLocal"] = startInGroup;
   }
+  const previewCommand = (action: PreviewAction) => (event: KeyboardEvent) => {
+    if (!isBrowserSurfaceFocused(view.document)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (canOperatePreview()) dispatchPreviewAction(action, view);
+  };
   // The main window's handler acts on the thread of its route. This window's panel hears the
   // action instead, and checks what the user may do.
   commands["preview.toggle"] = (event) => {
@@ -314,20 +359,77 @@ function startPopoutWindow(
     event.stopPropagation();
     dispatchPreviewAction("toggle-panel", view);
   };
+  commands["preview.refresh"] = previewCommand("refresh");
+  commands["preview.focusUrl"] = previewCommand("focus-url");
+  commands["preview.zoomIn"] = previewCommand("zoom-in");
+  commands["preview.zoomOut"] = previewCommand("zoom-out");
+  commands["preview.resetZoom"] = previewCommand("reset-zoom");
+  commands["preview.find"] = (event) => {
+    if (!isPanelFindAvailable(view.document) || !canOperatePreview()) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    dispatchPreviewAction("find", view);
+  };
   const moveFocus = (direction: 1 | -1) => (event: KeyboardEvent) => {
     if (event.isComposing) return false;
     event.preventDefault();
     event.stopPropagation();
     moveWorkspaceFocus(direction, undefined, view.document);
   };
+  let heldUndoKey: string | null = null;
+  const onInput = () => {
+    releaseThreadUndoShortcut();
+  };
+  view.addEventListener("input", onInput, true);
   const stops = [
     startWorkspaceFocusIn(view.document),
-    registerCommands(commands, { view }),
+    registerCommands(commands, { view, context: readContext }),
     // Capture phase, so the key also leaves widgets that swallow keys, such as the terminal.
     registerCommands(
       { "workspace.focusNext": moveFocus(1), "workspace.focusPrevious": moveFocus(-1) },
-      { view, capture: true },
+      { view, capture: true, context: readContext },
     ),
+    registerCommands(
+      {},
+      {
+        view,
+        capture: true,
+        onKeyDown: (event) => {
+          if (event.repeat) {
+            if (event.code !== heldUndoKey) return false;
+            event.preventDefault();
+            event.stopPropagation();
+            return true;
+          }
+          if (!POPOUT_MODIFIER_KEYS.has(event.key)) heldUndoKey = null;
+          const command = resolveShortcutCommand(
+            event,
+            appAtomRegistry.get(primaryServerKeybindingsAtom),
+            {
+              matchCommand: (candidate) => candidate === "thread.undo",
+              readContext: () => ({
+                terminalFocus: isTerminalFocused(view.document),
+                previewFocus: isPreviewFocused(view.document),
+                ...readContext(),
+                editableFocus: isEditableFocused(event.target) && !threadUndoClaimsShortcut(),
+                modelPickerOpen: isModelPickerOpen(view.document),
+              }),
+            },
+          );
+          if (command !== "thread.undo") {
+            if (!POPOUT_MODIFIER_KEYS.has(event.key)) releaseThreadUndoShortcut();
+            return false;
+          }
+          if (isCommandPaletteOpen(view) || isModelPickerOpen(view.document)) return false;
+          if (!undoLatestThreadAction()) return false;
+          heldUndoKey = event.code;
+          event.preventDefault();
+          event.stopPropagation();
+          return true;
+        },
+      },
+    ),
+    () => view.removeEventListener("input", onInput, true),
   ];
   return () => {
     for (const stop of stops) stop();
@@ -382,8 +484,20 @@ function SingleThreadPopoutWindow({ popout }: { readonly popout: SingleThreadPop
   useEffect(() => {
     if (gone) closeThreadPopout(threadRef);
   }, [gone, threadRef]);
+  const readPopoutContext = useStableCallback(() => ({
+    ...readGroupPanelsOpen(threadRef),
+    draftThreadRoute: false,
+  }));
+  const readPopoutEnvironmentId = useStableCallback(() => threadRef.environmentId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the pop-out window's key scopes and area focus, and stops them when it closes
-  useEffect(() => startPopoutWindow(popout.window), [popout.window]);
+  useEffect(
+    () =>
+      startPopoutWindow(popout.window, {
+        readContext: readPopoutContext,
+        readEnvironmentId: readPopoutEnvironmentId,
+      }),
+    [popout.window, readPopoutContext, readPopoutEnvironmentId],
+  );
   const panelAnimations = usePanelAnimationSettings();
   const composerRef = useRef<ChatComposerHandle | null>(null);
 
@@ -418,9 +532,11 @@ function SingleThreadPopoutWindow({ popout }: { readonly popout: SingleThreadPop
 }
 
 function GroupPopoutSidebarControl({
+  popoutKey,
   view,
   activeThreadRef,
 }: {
+  readonly popoutKey: string;
   readonly view: Window;
   readonly activeThreadRef: ScopedThreadRef | null;
 }) {
@@ -462,8 +578,16 @@ function GroupPopoutSidebarControl({
       toggleSidebar();
     };
     view.addEventListener("keydown", onKeyDown, true);
-    return () => view.removeEventListener("keydown", onKeyDown, true);
-  }, [keybindings, readPanelsOpen, toggleSidebar, view]);
+    const unsubscribeMenu = window.desktopBridge?.onMenuAction((action) => {
+      if (action === "sidebar.toggle" && useThreadPopoutStore.getState().workingKey === popoutKey) {
+        toggleSidebar();
+      }
+    });
+    return () => {
+      view.removeEventListener("keydown", onKeyDown, true);
+      unsubscribeMenu?.();
+    };
+  }, [keybindings, popoutKey, readPanelsOpen, toggleSidebar, view]);
 
   return (
     <div
@@ -710,11 +834,15 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
       draftRefChanged &&
       liveDraftThreadRef !== null
     ) {
-      setGroupPopoutTarget(popoutKey, {
-        kind: "draft",
-        draftId: activeTarget.draftId,
-        threadRef: liveDraftThreadRef,
-      });
+      setGroupPopoutTarget(
+        popoutKey,
+        {
+          kind: "draft",
+          draftId: activeTarget.draftId,
+          threadRef: liveDraftThreadRef,
+        },
+        { replace: true },
+      );
       return;
     }
     if (
@@ -723,7 +851,11 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
       draftRedirect !== null &&
       !draftRedirectHidden
     ) {
-      setGroupPopoutTarget(popoutKey, { kind: "server", threadRef: draftRedirect });
+      setGroupPopoutTarget(
+        popoutKey,
+        { kind: "server", threadRef: draftRedirect },
+        { replace: true },
+      );
       return;
     }
     if (fallbackTarget !== null) {
@@ -780,10 +912,22 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
     return false;
   });
 
+  const readPopoutContext = useStableCallback(() => ({
+    ...readGroupPanelsOpen(canonicalActiveThreadRef),
+    draftThreadRoute: activeTarget?.kind === "draft",
+  }));
+  const readPopoutEnvironmentId = useStableCallback(
+    () => canonicalActiveThreadRef?.environmentId ?? null,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the group pop-out window's key scopes and area focus, and stops them when it closes
   useEffect(
-    () => startPopoutWindow(popout.window, { onNewThreadInGroup: startNewThreadInGroup }),
-    [popout.window, startNewThreadInGroup],
+    () =>
+      startPopoutWindow(popout.window, {
+        onNewThreadInGroup: startNewThreadInGroup,
+        readContext: readPopoutContext,
+        readEnvironmentId: readPopoutEnvironmentId,
+      }),
+    [popout.window, readPopoutContext, readPopoutEnvironmentId, startNewThreadInGroup],
   );
 
   const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
@@ -929,6 +1073,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
           </ComposerHandleContext>
         </SidebarInset>
         <GroupPopoutSidebarControl
+          popoutKey={popoutKey}
           view={popout.window}
           activeThreadRef={canonicalActiveThreadRef}
         />

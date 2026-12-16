@@ -169,11 +169,13 @@ export function registerCommands(
  * The caller names the command, so a key never reaches a command of the main window's own thread.
  */
 export function runMainWindowCommand(command: KeybindingCommand, event: KeyboardEvent): boolean {
-  for (let index = globalScopes.length - 1; index >= 0; index -= 1) {
-    const scope = globalScopes[index];
-    const handler = scope?.options.view === undefined ? scope?.commands[command] : undefined;
-    if (!handler || (scope?.options.when && !scope.options.when(event))) continue;
-    if (handler(event) !== false) return true;
+  for (const scopes of [captureScopes, globalScopes] as const) {
+    for (let index = scopes.length - 1; index >= 0; index -= 1) {
+      const scope = scopes[index];
+      const handler = scope?.options.view === undefined ? scope?.commands[command] : undefined;
+      if (!handler || (scope?.options.when && !scope.options.when(event))) continue;
+      if (handler(event) !== false) return true;
+    }
   }
   return false;
 }

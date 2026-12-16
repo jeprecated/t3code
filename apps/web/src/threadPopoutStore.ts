@@ -37,7 +37,12 @@ export interface GroupThreadPopout extends PopoutWindowBase {
   readonly groups: ReadonlyArray<ThreadGroup>;
   /** Thread or draft currently viewed inside this group pop-out window. */
   readonly activeTarget: GroupPopoutTarget | null;
-  /** Whether the sidebar groups threads by thread group (true) or shows a flat top-down pile (false). */
+  /** Per-window back/forward navigation stack for `navigation.back` / `navigation.forward`. */
+  readonly history: ReadonlyArray<GroupPopoutTarget>;
+  readonly historyIndex: number;
+  /** Most-recently-viewed targets in this window (newest first), for `thread.recent.next` / `previous`. */
+  readonly recentTargets: ReadonlyArray<GroupPopoutTarget>;
+  /** Whether the sidebar groups threads by thread group (true) or shows a flat top-down list (false). */
   readonly groupByGroups: boolean;
   /** macOS fullscreen state tracked synchronously from window creation. */
   readonly isFullscreen: boolean;
@@ -332,14 +337,88 @@ export function revealThreadPopout(threadRef: ScopedThreadRef): boolean {
   return popout !== undefined;
 }
 
+const MAX_GROUP_POPOUT_HISTORY = 50;
+
+function sameGroupPopoutTargetIdentity(left: GroupPopoutTarget, right: GroupPopoutTarget): boolean {
+  if (left.kind === "draft" && right.kind === "draft") return left.draftId === right.draftId;
+  if (left.kind === "server" && right.kind === "server") {
+    return (
+      left.threadRef.environmentId === right.threadRef.environmentId &&
+      left.threadRef.threadId === right.threadRef.threadId
+    );
+  }
+  return false;
+}
+
+function recordRecentGroupTarget(
+  recentTargets: ReadonlyArray<GroupPopoutTarget>,
+  target: GroupPopoutTarget,
+): ReadonlyArray<GroupPopoutTarget> {
+  const next = [
+    target,
+    ...recentTargets.filter((entry) => !sameGroupPopoutTargetIdentity(entry, target)),
+  ];
+  return next.slice(0, MAX_GROUP_POPOUT_HISTORY);
+}
+
+function withGroupPopoutTarget(
+  popout: GroupThreadPopout,
+  target: GroupPopoutTarget | null,
+  options?: { readonly replace?: boolean | undefined },
+): GroupThreadPopout {
+  if (groupPopoutTargetsEqual(popout.activeTarget, target)) return popout;
+  if (target === null) {
+    return { ...popout, activeTarget: null };
+  }
+  if (options?.replace === true && popout.activeTarget !== null) {
+    const previous = popout.activeTarget;
+    const rewrite = (entry: GroupPopoutTarget) =>
+      sameGroupPopoutTargetIdentity(entry, previous) ? target : entry;
+    const nextHistory =
+      popout.history.length > 0
+        ? popout.history.map((entry, index) =>
+            index === popout.historyIndex ? target : rewrite(entry),
+          )
+        : [target];
+    const dedupedRecent: GroupPopoutTarget[] = [];
+    for (const entry of popout.recentTargets.map(rewrite)) {
+      if (!dedupedRecent.some((kept) => sameGroupPopoutTargetIdentity(kept, entry))) {
+        dedupedRecent.push(entry);
+      }
+    }
+    return {
+      ...popout,
+      activeTarget: target,
+      history: nextHistory,
+      historyIndex: popout.history.length > 0 ? popout.historyIndex : 0,
+      recentTargets:
+        dedupedRecent.length > 0 ? recordRecentGroupTarget(dedupedRecent, target) : [target],
+    };
+  }
+  const truncated =
+    popout.historyIndex >= 0 ? popout.history.slice(0, popout.historyIndex + 1) : [];
+  const nextHistory = [...truncated, target].slice(-MAX_GROUP_POPOUT_HISTORY);
+  return {
+    ...popout,
+    activeTarget: target,
+    history: nextHistory,
+    historyIndex: nextHistory.length - 1,
+    recentTargets: recordRecentGroupTarget(popout.recentTargets, target),
+  };
+}
+
 /** Switches what a group pop-out window displays without touching the main window's route. */
-export function setGroupPopoutTarget(popoutKey: string, target: GroupPopoutTarget | null): void {
+export function setGroupPopoutTarget(
+  popoutKey: string,
+  target: GroupPopoutTarget | null,
+  options?: { readonly replace?: boolean | undefined },
+): void {
   const existing = findGroupPopoutByKey(popoutKey);
   if (!existing || groupPopoutTargetsEqual(existing.activeTarget, target)) return;
   useThreadPopoutStore.setState((state) => {
     const nextPopouts = state.popouts.map((popout) =>
       popout.kind === "group" && popout.key === popoutKey
-        ? { ...popout, activeTarget: target }
+        ? withGroupPopoutTarget(popout, target, options)
         : popout,
     );
     return {
@@ -347,6 +426,90 @@ export function setGroupPopoutTarget(popoutKey: string, target: GroupPopoutTarge
       citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
     };
   });
+}
+
+/**
+ * Steps backward (`-1`) or forward (`1`) through a group pop-out window's own navigation history,
+ * skipping entries that `resolveTarget` marks stale or outside the window.
+ */
+export function navigateGroupPopoutHistory(
+  popoutKey: string,
+  direction: -1 | 1,
+  resolveTarget: (target: GroupPopoutTarget) => GroupPopoutTarget | null,
+): GroupPopoutTarget | null {
+  const existing = findGroupPopoutByKey(popoutKey);
+  if (!existing || existing.history.length === 0) return null;
+  let nextIndex = existing.historyIndex + direction;
+  let resolved: GroupPopoutTarget | null = null;
+  while (nextIndex >= 0 && nextIndex < existing.history.length) {
+    const candidate = resolveTarget(existing.history[nextIndex]!);
+    if (candidate !== null && !groupPopoutTargetsEqual(candidate, existing.activeTarget)) {
+      resolved = candidate;
+      break;
+    }
+    nextIndex += direction;
+  }
+  if (resolved === null) return null;
+  const target = resolved;
+  const landedIndex = nextIndex;
+  useThreadPopoutStore.setState((state) => {
+    const nextPopouts = state.popouts.map((popout) => {
+      if (popout.kind !== "group" || popout.key !== popoutKey) return popout;
+      const nextHistory = popout.history.map((entry, index) =>
+        index === landedIndex ? target : entry,
+      );
+      return {
+        ...popout,
+        activeTarget: target,
+        history: nextHistory,
+        historyIndex: landedIndex,
+        recentTargets: recordRecentGroupTarget(popout.recentTargets, target),
+      };
+    });
+    return {
+      popouts: nextPopouts,
+      citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
+    };
+  });
+  return target;
+}
+
+/**
+ * Steps to the next (`1`) or previous (`-1`) recently visited target within a group pop-out window.
+ */
+export function cycleGroupPopoutRecentTarget(
+  popoutKey: string,
+  direction: 1 | -1,
+  resolveTarget: (target: GroupPopoutTarget) => GroupPopoutTarget | null,
+): GroupPopoutTarget | null {
+  const existing = findGroupPopoutByKey(popoutKey);
+  if (!existing) return null;
+  const validTargets: GroupPopoutTarget[] = [];
+  for (const entry of existing.recentTargets) {
+    const candidate = resolveTarget(entry);
+    if (
+      candidate !== null &&
+      !validTargets.some((kept) => sameGroupPopoutTargetIdentity(kept, candidate))
+    ) {
+      validTargets.push(candidate);
+    }
+  }
+  if (validTargets.length < 2) return null;
+  const currentIndex =
+    existing.activeTarget === null
+      ? -1
+      : validTargets.findIndex((entry) =>
+          sameGroupPopoutTargetIdentity(entry, existing.activeTarget!),
+        );
+  const nextIndex =
+    currentIndex === -1
+      ? direction === 1
+        ? 0
+        : validTargets.length - 1
+      : (currentIndex + direction + validTargets.length) % validTargets.length;
+  const target = validTargets[nextIndex]!;
+  setGroupPopoutTarget(popoutKey, target);
+  return target;
 }
 
 /** Switches a group pop-out window's sidebar between grouped sections and a flat top-down list. */
@@ -422,11 +585,11 @@ export function addGroupToPopout(
     let removedSourceKey: string | null = null;
     for (const popout of state.popouts) {
       if (popout.kind === "group" && popout.key === popoutKey) {
-        const nextTarget = options?.target !== undefined ? options.target : popout.activeTarget;
+        const updated =
+          options?.target !== undefined ? withGroupPopoutTarget(popout, options.target) : popout;
         nextPopouts.push({
-          ...popout,
+          ...updated,
           groups: [...popout.groups, group],
-          activeTarget: nextTarget,
         });
         continue;
       }
@@ -437,13 +600,13 @@ export function addGroupToPopout(
           removedSourceKey = popout.key;
           continue;
         }
+        const updated =
+          options?.sourceNextTarget !== undefined
+            ? withGroupPopoutTarget(popout, options.sourceNextTarget)
+            : popout;
         nextPopouts.push({
-          ...popout,
+          ...updated,
           groups: remaining,
-          activeTarget:
-            options?.sourceNextTarget !== undefined
-              ? options.sourceNextTarget
-              : popout.activeTarget,
         });
         continue;
       }
@@ -482,10 +645,10 @@ export function removeGroupFromPopout(
   useThreadPopoutStore.setState((state) => {
     const nextPopouts = state.popouts.map((entry) => {
       if (entry.kind !== "group" || entry.key !== popoutKey) return entry;
+      const updated = nextTarget !== undefined ? withGroupPopoutTarget(entry, nextTarget) : entry;
       return {
-        ...entry,
+        ...updated,
         groups: entry.groups.filter((group) => group.id !== groupId),
-        ...(nextTarget !== undefined ? { activeTarget: nextTarget } : {}),
       };
     });
     return {
@@ -786,6 +949,9 @@ export async function openGroupPopout(
       kind: "group",
       groups: [group],
       activeTarget: initialTarget,
+      history: initialTarget ? [initialTarget] : [],
+      historyIndex: initialTarget ? 0 : -1,
+      recentTargets: initialTarget ? [initialTarget] : [],
       groupByGroups: true,
       isFullscreen: initialFullscreen,
       ChatView: loaded.ChatView,
