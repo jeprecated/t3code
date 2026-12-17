@@ -36,6 +36,10 @@ import {
   type GroupPopoutTarget,
 } from "../../threadPopoutStore";
 import { cn } from "../../lib/utils";
+import {
+  COMPOSER_THREAD_CONTEXT_DRAG_TYPE,
+  encodeThreadContextDragPayload,
+} from "../chat/composerMentionDrag";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { ThreadGroupIcon } from "../ProjectFavicon";
 import {
@@ -398,6 +402,9 @@ export function SidebarPoppedOutShelf(props: {
                   firstEnvironmentByGroupId.get(group.id) ??
                   popout.activeTarget?.threadRef.environmentId ??
                   null;
+                const groupMembers = listedThreads.filter(
+                  (thread) => thread.archivedAt === null && thread.group?.id === group.id,
+                );
                 const rowId = `popped-out:group:${group.id}`;
                 const snoozeMenuOpen = openSnoozeMenuRowId === rowId;
                 return (
@@ -406,6 +413,24 @@ export function SidebarPoppedOutShelf(props: {
                     data-thread-selection-safe
                     data-testid={`sidebar-popped-out-group-${group.id}`}
                     data-popout-snoozed={snoozed ? "true" : undefined}
+                    draggable={groupMembers.length > 0}
+                    onDragStart={
+                      groupMembers.length > 0
+                        ? (event) => {
+                            event.dataTransfer.setData(
+                              COMPOSER_THREAD_CONTEXT_DRAG_TYPE,
+                              encodeThreadContextDragPayload(
+                                groupMembers.map((member) => ({
+                                  environmentId: member.environmentId,
+                                  threadId: member.id,
+                                  title: member.title.trim() || gt`Thread`,
+                                })),
+                              ),
+                            );
+                            event.dataTransfer.effectAllowed = "copyMove";
+                          }
+                        : undefined
+                    }
                     className="group/popout-row relative flex h-8 shrink-0 list-none items-center"
                     onContextMenu={(event) => {
                       event.preventDefault();
@@ -520,6 +545,20 @@ export function SidebarPoppedOutShelf(props: {
                 data-thread-selection-safe
                 data-testid={`sidebar-popped-out-thread-${popout.threadRef.threadId}`}
                 data-popout-snoozed={snoozed ? "true" : undefined}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.setData(
+                    COMPOSER_THREAD_CONTEXT_DRAG_TYPE,
+                    encodeThreadContextDragPayload([
+                      {
+                        environmentId: popout.threadRef.environmentId,
+                        threadId: popout.threadRef.threadId,
+                        title: title.trim() || gt`Thread`,
+                      },
+                    ]),
+                  );
+                  event.dataTransfer.effectAllowed = "copyMove";
+                }}
                 className="group/popout-row relative flex h-8 shrink-0 list-none items-center"
                 onContextMenu={(event) => {
                   event.preventDefault();

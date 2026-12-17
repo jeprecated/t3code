@@ -70,6 +70,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -941,6 +942,10 @@ type SidebarThreadRowProps = {
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
+  /** Enables native HTML5 thread-reference dragging when the row is not inside a dnd-kit sortable list. */
+  onThreadContextDragStart?:
+    | ((threadRef: ScopedThreadRef, title: string, event: ReactDragEvent<HTMLLIElement>) => void)
+    | undefined;
   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
   preview?: boolean | undefined;
 };
@@ -1317,6 +1322,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
   );
   const sortable = props.sortable;
+  const onThreadContextDragStart = props.onThreadContextDragStart;
   const sortableRootProps = sortable
     ? {
         ref: sortable.setNodeRef,
@@ -1334,7 +1340,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         },
         ...sortable.listeners,
       }
-    : { style: undefined };
+    : onThreadContextDragStart && !isRenaming && !props.preview
+      ? {
+          style: undefined,
+          draggable: true,
+          onDragStart: (event: ReactDragEvent<HTMLLIElement>) => {
+            onThreadContextDragStart(threadRef, thread.title, event);
+          },
+        }
+      : { style: undefined };
   const destinationVerb = sortable?.isDragging
     ? props.dropVerb
     : props.sweepAction === "unsnooze"

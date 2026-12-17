@@ -60,6 +60,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
@@ -132,6 +133,10 @@ import {
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
+import {
+  COMPOSER_THREAD_CONTEXT_DRAG_TYPE,
+  encodeThreadContextDragPayload,
+} from "./chat/composerMentionDrag";
 import { ThreadGroupIcon } from "./ProjectFavicon";
 import {
   isSidebarNestedLinkClick,
@@ -685,14 +690,18 @@ function GroupSectionHeader(props: {
   readonly memberCount: number;
   readonly tint: ProjectIconColor | undefined;
   readonly onToggle: () => void;
+  readonly onDragStart?: ((event: ReactDragEvent<HTMLLIElement>) => void) | undefined;
   readonly renderMenu: (onOpenChange: (open: boolean) => void) => React.ReactNode;
 }) {
-  const { group, rowId, collapsed, active, memberCount, tint, onToggle, renderMenu } = props;
+  const { group, rowId, collapsed, active, memberCount, tint, onToggle, onDragStart, renderMenu } =
+    props;
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <li
+      draggable={onDragStart !== undefined}
+      onDragStart={onDragStart}
       className={cn(
         "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
         tint &&
@@ -1931,6 +1940,22 @@ export function GroupPopoutSidebar(props: {
     });
   };
 
+  const handleThreadContextDragStart = useStableCallback(
+    (threadRef: ScopedThreadRef, title: string, event: ReactDragEvent<HTMLLIElement>) => {
+      event.dataTransfer.setData(
+        COMPOSER_THREAD_CONTEXT_DRAG_TYPE,
+        encodeThreadContextDragPayload([
+          {
+            environmentId: threadRef.environmentId,
+            threadId: threadRef.threadId,
+            title: title.trim() || gt`Thread`,
+          },
+        ]),
+      );
+      event.dataTransfer.effectAllowed = "copyMove";
+    },
+  );
+
   const renderThreadRow = (
     thread: EnvironmentThreadShell,
     section: SidebarSection,
@@ -2011,6 +2036,7 @@ export function GroupPopoutSidebar(props: {
         onUnpin={attemptUnpin}
         onAcknowledgeWoke={acknowledgeWoke}
         onFileDropThreads={handleThreadFileDrop}
+        onThreadContextDragStart={handleThreadContextDragStart}
       />
     );
   };
@@ -2388,6 +2414,23 @@ export function GroupPopoutSidebar(props: {
                       memberCount={groupMembers.length}
                       tint={tint}
                       onToggle={() => toggleGroupCollapsed(group.id)}
+                      onDragStart={
+                        groupMembers.length > 0
+                          ? (event) => {
+                              event.dataTransfer.setData(
+                                COMPOSER_THREAD_CONTEXT_DRAG_TYPE,
+                                encodeThreadContextDragPayload(
+                                  groupMembers.map((member) => ({
+                                    environmentId: member.environmentId,
+                                    threadId: member.id,
+                                    title: member.title.trim() || gt`Thread`,
+                                  })),
+                                ),
+                              );
+                              event.dataTransfer.effectAllowed = "copyMove";
+                            }
+                          : undefined
+                      }
                       renderMenu={(onOpenChange) => (
                         <GroupActionsMenu
                           group={group}
