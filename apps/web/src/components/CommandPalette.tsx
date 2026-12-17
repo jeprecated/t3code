@@ -126,6 +126,7 @@ import {
   copyPromptLink,
   promptLinkRepositoryOf,
 } from "./promptLinks/copyPromptLink";
+import { useNowMinute } from "../hooks/useNowMinute";
 import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
@@ -330,8 +331,10 @@ import {
   type GroupThreadPopout,
   type ThreadPopout,
 } from "../threadPopoutStore";
+import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { DialogWindow } from "./DialogWindow";
 import { ThreadGroupIcon } from "./ProjectFavicon";
+import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "./Sidebar.snooze";
 import { createPopoutRouter } from "./ThreadPopoutHost";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -565,6 +568,9 @@ function OpenCommandPaletteDialog(props: {
   const inPopout = ownerWindow !== window;
   const rawPathname = useLocation({ select: (location) => location.pathname });
   const pathname = inPopout ? "" : rawPathname;
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const nowMinute = useNowMinute();
+  const nowIso = `${nowMinute}:00.000Z`;
   const activePopoutWindow = useThreadPopoutStore((state) =>
     inPopout ? state.popouts.find((entry) => entry.window === ownerWindow) : undefined,
   );
@@ -1920,16 +1926,74 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (activePopoutWindow !== undefined) {
+    const popoutEnvId =
+      activePopoutWindow.kind === "thread"
+        ? activePopoutWindow.threadRef.environmentId
+        : (activePopoutWindow.activeTarget?.threadRef.environmentId ?? primaryEnvironmentId);
+    const windowSnoozePresets = resolveSnoozePresets(
+      new Date(nowIso),
+      timestampFormat,
+      popoutEnvId,
+      messages,
+    );
+    const snoozeWindowItems: CommandPaletteActionItem[] = [
+      {
+        kind: "action",
+        value: "action:snooze-popout-window:indefinite",
+        searchTerms: ["until", "open", "indefinite", "snooze", "window", "sleep"],
+        title: gt`Until I open it`,
+        description: gt`Close this window and keep its threads in Popped out`,
+        icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          snoozePopoutByKey(activePopoutWindow.key, null);
+        },
+      },
+      ...windowSnoozePresets.map((preset) => ({
+        kind: "action" as const,
+        value: `action:snooze-popout-window:${preset.id}`,
+        searchTerms: ["snooze", "window", "sleep", preset.label, preset.whenLabel],
+        title: preset.label,
+        description: preset.whenLabel,
+        icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          const picked = pickSnoozePreset(
+            windowSnoozePresets,
+            preset.id,
+            timestampFormat,
+            popoutEnvId,
+            messages,
+            "window",
+          );
+          if (picked) snoozePopoutByKey(activePopoutWindow.key, picked.snoozedUntil);
+        },
+      })),
+      {
+        kind: "action",
+        value: "action:snooze-popout-window:custom",
+        searchTerms: ["custom", "pick", "time", "date", "snooze", "window", "sleep"],
+        title: gt`Custom…`,
+        icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          const choice = await requestCustomSnooze({ target: "window" });
+          if (choice) snoozePopoutByKey(activePopoutWindow.key, choice.snoozedUntil);
+        },
+      },
+    ];
     actionItems.push({
-      kind: "action",
+      kind: "submenu",
       value: "action:snooze-popout-window",
       searchTerms: ["snooze", "window", "hide", "close", "popout", "pop out", "sleep"],
       title: gt`Snooze window`,
       description: gt`Close this window and keep its threads in Popped out`,
       icon: <MoonIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        snoozePopoutByKey(activePopoutWindow.key);
-      },
+      addonIcon: <MoonIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "snooze-window",
+          label: gt`Snooze window`,
+          items: snoozeWindowItems,
+        },
+      ],
     });
   }
 
@@ -1938,6 +2002,9 @@ function OpenCommandPaletteDialog(props: {
       readonly label: string;
       readonly item: CommandPaletteActionItem;
     }> = snoozedPopouts.map((entry) => {
+      const wakeLabel = entry.snoozedUntil
+        ? snoozeWakeLabel(entry.snoozedUntil, { now: nowIso }, messages)
+        : null;
       if (entry.kind === "group") {
         const label = formatGroupPopoutLabel(entry.groups);
         return {
@@ -1947,7 +2014,7 @@ function OpenCommandPaletteDialog(props: {
             value: `action:wake-snoozed-popout:${entry.key}`,
             searchTerms: ["open", "wake", "unsnooze", "snoozed", "popped out", "window", label],
             title: label,
-            description: gt`Snoozed group window`,
+            description: wakeLabel ? gt`Wakes ${{ when: wakeLabel }}` : gt`Snoozed group window`,
             icon: <MoonIcon className={ITEM_ICON_CLASS} />,
             run: async () => {
               wakeSnoozedGroupPopout(entry.key, { m: messages });
@@ -1964,7 +2031,7 @@ function OpenCommandPaletteDialog(props: {
           value: `action:wake-snoozed-popout:${entry.key}`,
           searchTerms: ["open", "wake", "unsnooze", "snoozed", "popped out", "window", title],
           title,
-          description: gt`Snoozed thread window`,
+          description: wakeLabel ? gt`Wakes ${{ when: wakeLabel }}` : gt`Snoozed thread window`,
           icon: <MoonIcon className={ITEM_ICON_CLASS} />,
           run: async () => {
             wakeSnoozedThreadPopout(entry.threadRef, messages);

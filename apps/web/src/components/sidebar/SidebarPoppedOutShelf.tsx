@@ -1,12 +1,22 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { ContextMenuSource, ScopedThreadRef, ThreadGroup } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import type {
+  ContextMenuItem,
+  ContextMenuSource,
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadGroup,
+} from "@t3tools/contracts";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { T, useGT, useMessages } from "gt-react";
 import { MoonIcon, SquareArrowDownLeftIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { useState } from "react";
 
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { contextMenuSourceOf } from "../../contextMenuSource";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
 import { readLocalApi } from "../../localApi";
 import { readThreadOwnerGroup, readThreadShell } from "../../state/entities";
 import { textDirection } from "../../textDirection";
@@ -19,15 +29,24 @@ import {
   closeGroupPopoutWindow,
   findSingleThreadPopout,
   isSnoozedPopout,
+  setSnoozedPopoutUntil,
   snoozePopoutByKey,
   type AnyGroupThreadPopout,
   type AnyThreadPopout,
   type GroupPopoutTarget,
 } from "../../threadPopoutStore";
 import { cn } from "../../lib/utils";
+import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { ThreadGroupIcon } from "../ProjectFavicon";
+import {
+  pickSnoozePreset,
+  resolveSnoozePresets,
+  snoozeWakeLabel,
+  type SnoozePreset,
+} from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function resolveGroupTargetInWindow(
@@ -74,6 +93,91 @@ function resolveGroupTargetInWindow(
   return undefined;
 }
 
+function SnoozePopoutMenuButton(props: {
+  readonly rowId: string;
+  readonly testId: string;
+  readonly ariaLabel: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly timestampFormat: TimestampFormat;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onSnooze: (snoozedUntil: string | null) => void;
+}) {
+  const { rowId, testId, ariaLabel, environmentId, timestampFormat, open, onOpenChange, onSnooze } =
+    props;
+  const gt = useGT();
+  const messages = useMessages();
+  const [presets, setPresets] = useState<readonly SnoozePreset[]>([]);
+
+  return (
+    <Menu
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) {
+          setPresets(resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages));
+        }
+        onOpenChange(nextOpen);
+      }}
+    >
+      <SharedTooltipTrigger
+        label={gt`Snooze window`}
+        render={
+          <MenuTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost-muted"
+                data-sidebar-action-for={rowId}
+                data-testid={testId}
+                aria-label={ariaLabel}
+                onClick={(event) => event.stopPropagation()}
+              />
+            }
+          >
+            <MoonIcon />
+          </MenuTrigger>
+        }
+      />
+      <MenuPopup align="end" onClick={(event) => event.stopPropagation()}>
+        <MenuItem onClick={() => onSnooze(null)}>
+          <MoonIcon />
+          <T>Until I open it</T>
+        </MenuItem>
+        {presets.length > 0 ? <MenuSeparator /> : null}
+        {presets.map((preset) => (
+          <MenuItem
+            key={preset.id}
+            onClick={() => {
+              const choice = pickSnoozePreset(
+                presets,
+                preset.id,
+                timestampFormat,
+                environmentId,
+                messages,
+                "window",
+              );
+              if (choice) onSnooze(choice.snoozedUntil);
+            }}
+          >
+            {preset.label}
+            <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem
+          onClick={async () => {
+            const choice = await requestCustomSnooze({ target: "window" });
+            if (choice) onSnooze(choice.snoozedUntil);
+          }}
+        >
+          <T>Custom…</T>
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 export function SidebarPoppedOutShelf(props: {
   readonly popouts: ReadonlyArray<AnyThreadPopout>;
   readonly listedThreads: ReadonlyArray<EnvironmentThreadShell>;
@@ -85,6 +189,10 @@ export function SidebarPoppedOutShelf(props: {
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const nowMinute = useNowMinute();
+  const nowIso = `${nowMinute}:00.000Z`;
+  const [openSnoozeMenuRowId, setOpenSnoozeMenuRowId] = useState<string | null>(null);
   const {
     popouts,
     listedThreads,
@@ -102,6 +210,7 @@ export function SidebarPoppedOutShelf(props: {
   );
 
   const memberCountByGroupId = new Map<string, number>();
+  const firstEnvironmentByGroupId = new Map<string, EnvironmentId>();
   const threadByKey = new Map<string, EnvironmentThreadShell>();
   if (expanded) {
     for (const thread of listedThreads) {
@@ -111,9 +220,48 @@ export function SidebarPoppedOutShelf(props: {
           thread.group.id,
           (memberCountByGroupId.get(thread.group.id) ?? 0) + 1,
         );
+        if (!firstEnvironmentByGroupId.has(thread.group.id)) {
+          firstEnvironmentByGroupId.set(thread.group.id, thread.environmentId);
+        }
       }
     }
   }
+
+  const buildSnoozeSubmenuItem = (
+    presets: ReadonlyArray<SnoozePreset>,
+    label: string,
+  ): ContextMenuItem<string> => ({
+    id: "snooze-window",
+    label,
+    children: [
+      { id: "snooze-window:indefinite", label: gt`Until I open it` },
+      ...presets.map((preset, index) => ({
+        id: `snooze-window:${preset.id}`,
+        label: preset.label,
+        detail: preset.whenLabel,
+        ...(index === 0 ? { separatorBefore: true } : {}),
+      })),
+      { id: "snooze-window:custom", label: gt`Custom…`, separatorBefore: true },
+    ],
+  });
+
+  const handleSnoozeContextChoice = async (
+    choiceId: string,
+    presets: ReadonlyArray<SnoozePreset>,
+    environmentId: EnvironmentId | null,
+    apply: (snoozedUntil: string | null) => void,
+  ) => {
+    const suffix = choiceId.slice("snooze-window:".length);
+    if (suffix === "indefinite") {
+      apply(null);
+      return;
+    }
+    const picked =
+      suffix === "custom"
+        ? await requestCustomSnooze({ target: "window" })
+        : pickSnoozePreset(presets, suffix, timestampFormat, environmentId, messages, "window");
+    if (picked) apply(picked.snoozedUntil);
+  };
 
   const showGroupContextMenu = (
     popout: AnyGroupThreadPopout,
@@ -124,6 +272,11 @@ export function SidebarPoppedOutShelf(props: {
     const api = readLocalApi();
     if (!api) return;
     const snoozed = isSnoozedPopout(popout);
+    const environmentId =
+      firstEnvironmentByGroupId.get(groupId) ??
+      popout.activeTarget?.threadRef.environmentId ??
+      null;
+    const presets = resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages);
     void (async () => {
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
@@ -132,7 +285,7 @@ export function SidebarPoppedOutShelf(props: {
               id: "show-window",
               label: snoozed ? gt`Open window` : gt`Show window`,
             },
-            ...(!snoozed ? [{ id: "snooze-window", label: gt`Snooze window` }] : []),
+            buildSnoozeSubmenuItem(presets, snoozed ? gt`Snooze until` : gt`Snooze window`),
             { id: "return-group", label: gt`Return group here` },
             ...(popout.groups.length > 1
               ? [{ id: "return-window", label: gt`Return all groups in window` }]
@@ -143,6 +296,13 @@ export function SidebarPoppedOutShelf(props: {
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked.value.startsWith("snooze-window:")) {
+        await handleSnoozeContextChoice(clicked.value, presets, environmentId, (snoozedUntil) => {
+          if (snoozed) setSnoozedPopoutUntil(popout.key, snoozedUntil);
+          else snoozePopoutByKey(popout.key, snoozedUntil);
+        });
+        return;
+      }
       switch (clicked.value) {
         case "show-window":
           revealOrWakeGroupPopoutByKey(
@@ -150,9 +310,6 @@ export function SidebarPoppedOutShelf(props: {
             resolveGroupTargetInWindow(popout, groupId, listedThreads),
             messages,
           );
-          return;
-        case "snooze-window":
-          snoozePopoutByKey(popout.key);
           return;
         case "return-group":
           returnGroupFromPopout(groupId);
@@ -172,6 +329,8 @@ export function SidebarPoppedOutShelf(props: {
     const api = readLocalApi();
     if (!api) return;
     const snoozed = isSnoozedPopout(popout);
+    const environmentId = popout.threadRef.environmentId;
+    const presets = resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages);
     void (async () => {
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
@@ -180,7 +339,7 @@ export function SidebarPoppedOutShelf(props: {
               id: "show-window",
               label: snoozed ? gt`Open window` : gt`Show window`,
             },
-            ...(!snoozed ? [{ id: "snooze-window", label: gt`Snooze window` }] : []),
+            buildSnoozeSubmenuItem(presets, snoozed ? gt`Snooze until` : gt`Snooze window`),
             { id: "return-thread", label: gt`Return thread here` },
           ],
           position,
@@ -188,12 +347,16 @@ export function SidebarPoppedOutShelf(props: {
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked.value.startsWith("snooze-window:")) {
+        await handleSnoozeContextChoice(clicked.value, presets, environmentId, (snoozedUntil) => {
+          if (snoozed) setSnoozedPopoutUntil(popout.key, snoozedUntil);
+          else snoozePopoutByKey(popout.key, snoozedUntil);
+        });
+        return;
+      }
       switch (clicked.value) {
         case "show-window":
           revealOrWakeThreadPopout(popout.threadRef, messages);
-          return;
-        case "snooze-window":
-          snoozePopoutByKey(popout.key);
           return;
         case "return-thread":
           onReturnThread(popout.threadRef);
@@ -223,11 +386,20 @@ export function SidebarPoppedOutShelf(props: {
       {expanded
         ? popouts.flatMap((popout) => {
             const snoozed: boolean = isSnoozedPopout(popout);
+            const wakeLabel =
+              isSnoozedPopout(popout) && popout.snoozedUntil
+                ? snoozeWakeLabel(popout.snoozedUntil, { now: nowIso }, messages)
+                : null;
             if (popout.kind === "group") {
               return popout.groups.map((group) => {
                 const liveGroup = liveGroupById.get(group.id) ?? group;
                 const memberCount = memberCountByGroupId.get(group.id) ?? 0;
+                const groupEnvironmentId =
+                  firstEnvironmentByGroupId.get(group.id) ??
+                  popout.activeTarget?.threadRef.environmentId ??
+                  null;
                 const rowId = `popped-out:group:${group.id}`;
+                const snoozeMenuOpen = openSnoozeMenuRowId === rowId;
                 return (
                   <li
                     key={`popped-out:group:${popout.key}:${group.id}`}
@@ -273,38 +445,46 @@ export function SidebarPoppedOutShelf(props: {
                         {liveGroup.name}
                       </span>
                       {snoozed || memberCount > 0 ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0">
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center gap-1 text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0",
+                            snoozeMenuOpen && "opacity-0",
+                          )}
+                        >
                           {snoozed ? (
-                            <MoonIcon
-                              aria-label={gt`Window snoozed`}
-                              className="size-3 shrink-0 text-icon-muted"
-                            />
+                            <span className="inline-flex items-center gap-0.5 text-2xs text-secondary-label">
+                              <MoonIcon
+                                aria-label={
+                                  wakeLabel ? gt`Wakes ${{ when: wakeLabel }}` : gt`Window snoozed`
+                                }
+                                className="size-3 shrink-0 text-icon-muted"
+                              />
+                              {wakeLabel ? <span>{wakeLabel}</span> : null}
+                            </span>
                           ) : null}
                           {memberCount > 0 ? memberCount : null}
                         </span>
                       ) : null}
                     </button>
-                    <span className="absolute top-0 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1">
+                    <span
+                      className={cn(
+                        "absolute top-0 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
+                        snoozeMenuOpen && "opacity-100",
+                      )}
+                    >
                       {!snoozed ? (
-                        <SharedTooltipTrigger
-                          label={gt`Snooze window`}
-                          render={
-                            <Button
-                              type="button"
-                              size="icon-xs"
-                              variant="ghost-muted"
-                              data-sidebar-action-for={rowId}
-                              data-testid={`sidebar-popped-out-snooze-group-${group.id}`}
-                              aria-label={gt`Snooze ${{ name: liveGroup.name }} window`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                snoozePopoutByKey(popout.key);
-                              }}
-                            />
+                        <SnoozePopoutMenuButton
+                          rowId={rowId}
+                          testId={`sidebar-popped-out-snooze-group-${group.id}`}
+                          ariaLabel={gt`Snooze ${{ name: liveGroup.name }} window`}
+                          environmentId={groupEnvironmentId}
+                          timestampFormat={timestampFormat}
+                          open={snoozeMenuOpen}
+                          onOpenChange={(nextOpen) =>
+                            setOpenSnoozeMenuRowId(nextOpen ? rowId : null)
                           }
-                        >
-                          <MoonIcon />
-                        </SharedTooltipTrigger>
+                          onSnooze={(snoozedUntil) => snoozePopoutByKey(popout.key, snoozedUntil)}
+                        />
                       ) : null}
                       <SharedTooltipTrigger
                         label={gt`Return group to main window`}
@@ -333,6 +513,7 @@ export function SidebarPoppedOutShelf(props: {
             const thread = threadByKey.get(popout.key) ?? readThreadShell(popout.threadRef);
             const title = thread?.title ?? gt`Thread`;
             const rowId = `popped-out:thread:${popout.key}`;
+            const snoozeMenuOpen = openSnoozeMenuRowId === rowId;
             return [
               <li
                 key={rowId}
@@ -367,35 +548,39 @@ export function SidebarPoppedOutShelf(props: {
                     {title}
                   </span>
                   {snoozed ? (
-                    <span className="inline-flex shrink-0 items-center text-secondary-label not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0">
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-0.5 text-2xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0",
+                        snoozeMenuOpen && "opacity-0",
+                      )}
+                    >
                       <MoonIcon
-                        aria-label={gt`Window snoozed`}
+                        aria-label={
+                          wakeLabel ? gt`Wakes ${{ when: wakeLabel }}` : gt`Window snoozed`
+                        }
                         className="size-3 shrink-0 text-icon-muted"
                       />
+                      {wakeLabel ? <span>{wakeLabel}</span> : null}
                     </span>
                   ) : null}
                 </button>
-                <span className="absolute top-0 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1">
+                <span
+                  className={cn(
+                    "absolute top-0 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
+                    snoozeMenuOpen && "opacity-100",
+                  )}
+                >
                   {!snoozed ? (
-                    <SharedTooltipTrigger
-                      label={gt`Snooze window`}
-                      render={
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost-muted"
-                          data-sidebar-action-for={rowId}
-                          data-testid={`sidebar-popped-out-snooze-thread-${popout.threadRef.threadId}`}
-                          aria-label={gt`Snooze ${{ title }} window`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            snoozePopoutByKey(popout.key);
-                          }}
-                        />
-                      }
-                    >
-                      <MoonIcon />
-                    </SharedTooltipTrigger>
+                    <SnoozePopoutMenuButton
+                      rowId={rowId}
+                      testId={`sidebar-popped-out-snooze-thread-${popout.threadRef.threadId}`}
+                      ariaLabel={gt`Snooze ${{ title }} window`}
+                      environmentId={popout.threadRef.environmentId}
+                      timestampFormat={timestampFormat}
+                      open={snoozeMenuOpen}
+                      onOpenChange={(nextOpen) => setOpenSnoozeMenuRowId(nextOpen ? rowId : null)}
+                      onSnooze={(snoozedUntil) => snoozePopoutByKey(popout.key, snoozedUntil)}
+                    />
                   ) : null}
                   <SharedTooltipTrigger
                     label={gt`Return thread to main window`}

@@ -35,6 +35,7 @@ import {
   undoLatestThreadAction,
 } from "../hooks/showThreadUndoNotice";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useNowMinute } from "../hooks/useNowMinute";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { useClientSettings } from "../hooks/useSettings";
@@ -108,6 +109,8 @@ import {
   revealOrWakeThreadPopout,
   selectGroupPopoutDraftIds,
   useReturnToMainWindow,
+  wakeSnoozedGroupPopout,
+  wakeSnoozedThreadPopout,
 } from "../threadPopoutActions";
 import {
   closeAllThreadPopouts,
@@ -152,8 +155,9 @@ import {
   THREAD_MAIN_CONTENT_MIN_WIDTH,
   THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
 } from "./threadSidebarWidth";
+import { snoozeWakeLabel } from "./Sidebar.snooze";
 import { Button } from "./ui/button";
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { PortalContainerContext } from "./ui/portal-container";
 import { SharedTooltipProvider, SharedTooltipTrigger } from "./ui/shared-tooltip";
 import {
@@ -1172,7 +1176,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
               addGroupToPopoutWindow(popoutKey, group);
             }}
             onRemoveGroup={(groupId) => returnGroupFromPopout(groupId)}
-            onSnoozeWindow={() => snoozeGroupPopoutWindow(popoutKey)}
+            onSnoozeWindow={(snoozedUntil) => snoozeGroupPopoutWindow(popoutKey, snoozedUntil)}
             onReturnToMainWindow={() => returnToMainWindow?.()}
           />
           <SidebarRail onDoubleClick={resetSidebarWidth} />
@@ -1483,9 +1487,12 @@ function PopoutWindowRestorer() {
   return null;
 }
 
+const MAX_SNOOZE_TIMEOUT_MS = 2_147_483_647;
+
 /**
  * Mounted only while snoozed pop-out windows exist; prunes snoozed threads/groups that are
- * archived, deleted, hidden, or emptied while their window is closed.
+ * archived, deleted, hidden, or emptied while their window is closed, and automatically reopens
+ * timed snoozed windows when their `snoozedUntil` deadline arrives.
  */
 function SnoozedPopoutReconciler() {
   const snoozedPopouts = useThreadPopoutStore((state) => state.snoozedPopouts);
@@ -1495,6 +1502,61 @@ function SnoozedPopoutReconciler() {
   const allEnabledShellsLive = useAtomValue(allEnabledShellsLiveAtom);
   const delegatedUnderParent = useDelegatedUnderParent();
   const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
+  const autoWakeAttemptedRef = useRef<Set<string>>(new Set());
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wakes timed snoozed pop-out windows when their scheduled wake time arrives (including after OS sleep)
+  useEffect(() => {
+    const activeTokens = new Set<string>();
+    for (const entry of snoozedPopouts) {
+      if (entry.snoozedUntil) activeTokens.add(`${entry.key}@${entry.snoozedUntil}`);
+    }
+    for (const token of autoWakeAttemptedRef.current) {
+      if (!activeTokens.has(token)) autoWakeAttemptedRef.current.delete(token);
+    }
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const checkDue = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      const nowMs = Date.now();
+      let earliestWakeMs = Number.POSITIVE_INFINITY;
+      for (const entry of useThreadPopoutStore.getState().snoozedPopouts) {
+        if (!entry.snoozedUntil) continue;
+        const wakeMs = Date.parse(entry.snoozedUntil);
+        if (!Number.isFinite(wakeMs)) continue;
+        const token = `${entry.key}@${entry.snoozedUntil}`;
+        if (wakeMs <= nowMs) {
+          if (autoWakeAttemptedRef.current.has(token)) continue;
+          autoWakeAttemptedRef.current.add(token);
+          if (entry.kind === "thread") {
+            wakeSnoozedThreadPopout(entry.threadRef);
+          } else {
+            wakeSnoozedGroupPopout(entry.key);
+          }
+        } else if (wakeMs < earliestWakeMs) {
+          earliestWakeMs = wakeMs;
+        }
+      }
+      if (Number.isFinite(earliestWakeMs)) {
+        const delay = Math.min(Math.max(100, earliestWakeMs - Date.now()), MAX_SNOOZE_TIMEOUT_MS);
+        timer = setTimeout(checkDue, delay);
+      }
+    };
+
+    checkDue();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") checkDue();
+    };
+    window.addEventListener("focus", checkDue);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      window.removeEventListener("focus", checkDue);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [snoozedPopouts]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes snoozed pop-out entries whose threads or groups are deleted, archived, hidden, or unreachable
   useEffect(() => {
@@ -1618,7 +1680,10 @@ export function PoppedOutThreadState({
   /** Optional resolved owner group (e.g. from an off-shell thread's loaded parent in ThreadRouteView). */
   readonly ownerGroup?: ThreadGroup | null | undefined;
 }) {
+  const gt = useGT();
   const messages = useMessages();
+  const nowMinute = useNowMinute();
+  const nowIso = `${nowMinute}:00.000Z`;
   const singlePopout = useSingleThreadPopout(threadRef);
   const activePopout = useThreadPopout(threadRef);
   const resolvedOwnerGroup = useThreadOwnerGroup(threadRef);
@@ -1632,6 +1697,10 @@ export function PoppedOutThreadState({
         : groupPopoutByGroupId;
   if (!localToGroup && groupPopout !== undefined) {
     const snoozed = isSnoozedPopout(groupPopout);
+    const wakeLabel =
+      snoozed && groupPopout.snoozedUntil
+        ? snoozeWakeLabel(groupPopout.snoozedUntil, { now: nowIso }, messages)
+        : null;
     const matchedGroup =
       ownerGroup ?? (groupPopout.groups.length === 1 ? groupPopout.groups[0]! : null);
     const groupName = ownerGroup?.name ?? formatGroupPopoutLabel(groupPopout.groups);
@@ -1649,6 +1718,9 @@ export function PoppedOutThreadState({
               </T>
             )}
           </EmptyTitle>
+          {wakeLabel ? (
+            <EmptyDescription>{gt`Wakes ${{ when: wakeLabel }}`}</EmptyDescription>
+          ) : null}
         </EmptyHeader>
         <EmptyContent className="flex-row justify-center">
           <Button
@@ -1681,6 +1753,10 @@ export function PoppedOutThreadState({
     );
   }
   const singleSnoozed = singlePopout !== undefined && isSnoozedPopout(singlePopout);
+  const singleWakeLabel =
+    singlePopout !== undefined && isSnoozedPopout(singlePopout) && singlePopout.snoozedUntil
+      ? snoozeWakeLabel(singlePopout.snoozedUntil, { now: nowIso }, messages)
+      : null;
   return (
     <Empty className="flex-1">
       <EmptyHeader>
@@ -1691,6 +1767,9 @@ export function PoppedOutThreadState({
             <T>This thread is in its own window</T>
           )}
         </EmptyTitle>
+        {singleWakeLabel ? (
+          <EmptyDescription>{gt`Wakes ${{ when: singleWakeLabel }}`}</EmptyDescription>
+        ) : null}
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">
         <Button
@@ -1730,13 +1809,20 @@ export function PoppedOutThreadState({
 
 /** What the main window shows for a group draft that is open or snoozed in its group's pop-out window. */
 export function PoppedOutDraftState({ draftId }: { readonly draftId: DraftId }) {
+  const gt = useGT();
   const messages = useMessages();
+  const nowMinute = useNowMinute();
+  const nowIso = `${nowMinute}:00.000Z`;
   const activeDraftPopout = useDraftPopout(draftId);
   const draftSession = useComposerDraftStore((store) => store.getDraftSession(draftId));
   const groupPopout = useGroupPopout(draftSession?.group?.id ?? null);
   const popout = activeDraftPopout ?? groupPopout;
   if (!popout) return null;
   const snoozed = isSnoozedPopout(popout);
+  const wakeLabel =
+    snoozed && popout.snoozedUntil
+      ? snoozeWakeLabel(popout.snoozedUntil, { now: nowIso }, messages)
+      : null;
   const matchedGroup =
     draftSession?.group ?? (popout.groups.length === 1 ? popout.groups[0]! : null);
   const groupName = draftSession?.group?.name ?? formatGroupPopoutLabel(popout.groups);
@@ -1763,6 +1849,7 @@ export function PoppedOutDraftState({ draftId }: { readonly draftId: DraftId }) 
             </T>
           )}
         </EmptyTitle>
+        {wakeLabel ? <EmptyDescription>{gt`Wakes ${{ when: wakeLabel }}`}</EmptyDescription> : null}
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">
         <Button

@@ -7,6 +7,7 @@ import type { MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "snooze-window"
+  | `snooze-window:${string}`
   | "popout"
   | "popout-group"
   | "new-thread-on-branch"
@@ -169,6 +170,7 @@ export type SidebarThreadMenuState = Omit<
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (action.startsWith("snooze-window:")) return false;
   return ![
     "find",
     "organize",
@@ -274,6 +276,29 @@ function withShortcutDetails(
     const label = command ? shortcutLabel(command) : null;
     return label ? { ...item, detail: label } : item;
   });
+}
+
+function snoozeWindowChildren(
+  presets: ReadonlyArray<SnoozePreset>,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    {
+      id: "snooze-window:indefinite" as const,
+      label: resolve(msg("Until I open it")),
+    },
+    ...presets.map((preset, index) => ({
+      id: `snooze-window:${preset.id}` as const,
+      label: preset.label,
+      detail: preset.whenLabel,
+      ...(index === 0 ? { separatorBefore: true } : {}),
+    })),
+    {
+      id: "snooze-window:custom" as const,
+      label: resolve(msg("Custom…")),
+      separatorBefore: true,
+    },
+  ];
 }
 
 function snoozeChildren(
@@ -548,6 +573,7 @@ export function buildThreadActionMenuItems(
             id: "snooze-window" as const,
             label: resolve(msg("Snooze window")),
             icon: "moon",
+            children: snoozeWindowChildren(state.snoozePresets, resolve),
           },
         ]
       : []),

@@ -230,6 +230,27 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
+      if (action.startsWith("snooze-window:")) {
+        if (!activePopoutWindow) return;
+        const suffix = action.slice("snooze-window:".length);
+        if (suffix === "indefinite") {
+          snoozePopoutByKey(activePopoutWindow.key, null);
+          return;
+        }
+        const preset =
+          suffix === "custom"
+            ? await requestCustomSnooze({ target: "window" })
+            : pickSnoozePreset(
+                snoozePresets,
+                suffix,
+                timestampFormat,
+                threadRef.environmentId,
+                m,
+                "window",
+              );
+        if (preset) snoozePopoutByKey(activePopoutWindow.key, preset.snoozedUntil);
+        return;
+      }
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
@@ -274,7 +295,7 @@ export function useThreadActionMenu(input: {
           onFind?.(threadRef);
           return;
         case "snooze-window":
-          if (activePopoutWindow) snoozePopoutByKey(activePopoutWindow.key);
+          if (activePopoutWindow) snoozePopoutByKey(activePopoutWindow.key, null);
           return;
         case "popout":
           if (!wasPoppedOut) {

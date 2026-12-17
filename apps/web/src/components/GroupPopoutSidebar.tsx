@@ -378,6 +378,53 @@ function AddGroupMenuButton(props: {
   );
 }
 
+function SnoozeWindowMenuItems(props: {
+  readonly presets: readonly SnoozePreset[];
+  readonly timestampFormat: TimestampFormat;
+  readonly environmentId: EnvironmentId | null;
+  readonly onSnoozeWindow: (snoozedUntil?: string | null) => void;
+}) {
+  const { presets, timestampFormat, environmentId, onSnoozeWindow } = props;
+  const messages = useMessages();
+  return (
+    <>
+      <MenuItem onClick={() => onSnoozeWindow(null)}>
+        <MoonIcon />
+        <T>Until I open it</T>
+      </MenuItem>
+      {presets.length > 0 ? <MenuSeparator /> : null}
+      {presets.map((preset) => (
+        <MenuItem
+          key={preset.id}
+          onClick={() => {
+            const choice = pickSnoozePreset(
+              presets,
+              preset.id,
+              timestampFormat,
+              environmentId,
+              messages,
+              "window",
+            );
+            if (choice) onSnoozeWindow(choice.snoozedUntil);
+          }}
+        >
+          {preset.label}
+          <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+        </MenuItem>
+      ))}
+      <MenuSeparator />
+      <MenuItem
+        onClick={async () => {
+          const choice = await requestCustomSnooze({ target: "window" });
+          if (choice) onSnoozeWindow(choice.snoozedUntil);
+        }}
+      >
+        <T>Custom…</T>
+      </MenuItem>
+    </>
+  );
+}
+
 function GroupActionsMenu(props: {
   readonly group: ThreadGroup;
   readonly groupMembers: readonly EnvironmentThreadShell[];
@@ -394,7 +441,7 @@ function GroupActionsMenu(props: {
   readonly sidebarActionForId?: string | undefined;
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
   readonly onNewThread: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
-  readonly onSnoozeWindow?: (() => void) | undefined;
+  readonly onSnoozeWindow?: ((snoozedUntil?: string | null) => void) | undefined;
   readonly onReturnGroup: () => void;
   readonly onTogglePin: (
     group: ThreadGroup,
@@ -457,12 +504,12 @@ function GroupActionsMenu(props: {
     <Menu
       open={menuOpen}
       onOpenChange={(open) => {
-        if (open && groupMembers[0]) {
+        if (open) {
           setSnoozePresets(
             resolveSnoozePresets(
               new Date(),
               timestampFormat,
-              groupMembers[0].environmentId,
+              groupMembers[0]?.environmentId ?? null,
               messages,
             ),
           );
@@ -517,10 +564,20 @@ function GroupActionsMenu(props: {
           )
         ) : null}
         {onSnoozeWindow ? (
-          <MenuItem onClick={onSnoozeWindow}>
-            <MoonIcon />
-            <T>Snooze window</T>
-          </MenuItem>
+          <MenuSub>
+            <MenuSubTrigger>
+              <MoonIcon />
+              <T>Snooze window</T>
+            </MenuSubTrigger>
+            <MenuSubPopup>
+              <SnoozeWindowMenuItems
+                presets={snoozePresets}
+                timestampFormat={timestampFormat}
+                environmentId={groupMembers[0]?.environmentId ?? null}
+                onSnoozeWindow={onSnoozeWindow}
+              />
+            </MenuSubPopup>
+          </MenuSub>
         ) : null}
         <MenuItem onClick={onReturnGroup}>
           <SquareArrowDownLeftIcon />
@@ -714,7 +771,7 @@ export function GroupPopoutSidebar(props: {
   readonly onSelectTarget: (target: GroupPopoutTarget) => void;
   readonly onAddGroup: (group: ThreadGroup) => void;
   readonly onRemoveGroup: (groupId: string) => void;
-  readonly onSnoozeWindow: () => void;
+  readonly onSnoozeWindow: (snoozedUntil?: string | null) => void;
   readonly onReturnToMainWindow: () => void;
 }) {
   const {
@@ -1958,6 +2015,19 @@ export function GroupPopoutSidebar(props: {
     );
   };
 
+  const [multiWindowSnoozePresets, setMultiWindowSnoozePresets] = useState<readonly SnoozePreset[]>(
+    [],
+  );
+  const refreshMultiWindowSnoozePresets = () => {
+    setMultiWindowSnoozePresets(
+      resolveSnoozePresets(
+        new Date(),
+        timestampFormat,
+        members[0]?.environmentId ?? null,
+        messages,
+      ),
+    );
+  };
   const singleSection = groupSections.length === 1 ? groupSections[0]! : null;
   const toggleGroupsShortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggleGroups");
   const groupsCountLabel = gt`${plural(
@@ -2100,7 +2170,11 @@ export function GroupPopoutSidebar(props: {
         ) : (
           <>
             <div className="ml-[var(--workspace-titlebar-content-left)] flex min-w-0 flex-1 items-center gap-1 max-md:ml-1">
-              <Menu>
+              <Menu
+                onOpenChange={(open) => {
+                  if (open) refreshMultiWindowSnoozePresets();
+                }}
+              >
                 <MenuTrigger
                   render={
                     <Button size="xs" variant="ghost" className="[-webkit-app-region:no-drag]" />
@@ -2192,10 +2266,20 @@ export function GroupPopoutSidebar(props: {
                     );
                   })}
                   <MenuSeparator />
-                  <MenuItem onClick={onSnoozeWindow}>
-                    <MoonIcon />
-                    <T>Snooze window</T>
-                  </MenuItem>
+                  <MenuSub>
+                    <MenuSubTrigger>
+                      <MoonIcon />
+                      <T>Snooze window</T>
+                    </MenuSubTrigger>
+                    <MenuSubPopup>
+                      <SnoozeWindowMenuItems
+                        presets={multiWindowSnoozePresets}
+                        timestampFormat={timestampFormat}
+                        environmentId={members[0]?.environmentId ?? null}
+                        onSnoozeWindow={onSnoozeWindow}
+                      />
+                    </MenuSubPopup>
+                  </MenuSub>
                   <MenuItem onClick={onReturnToMainWindow}>
                     <SquareArrowDownLeftIcon />
                     <T>Return all to main window</T>
@@ -2213,20 +2297,37 @@ export function GroupPopoutSidebar(props: {
                 onToggle={onToggleGroupByGroups}
               />
               <AddGroupMenuButton availableGroups={availableGroups} onAddGroup={onAddGroup} />
-              <SharedTooltipTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost-muted"
-                    aria-label={gt`Snooze window`}
-                    onClick={onSnoozeWindow}
-                  >
-                    <MoonIcon />
-                  </Button>
-                }
-                label={gt`Snooze window`}
-                side="bottom"
-              />
+              <Menu
+                onOpenChange={(open) => {
+                  if (open) refreshMultiWindowSnoozePresets();
+                }}
+              >
+                <SharedTooltipTrigger
+                  render={
+                    <MenuTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost-muted"
+                          aria-label={gt`Snooze window`}
+                        />
+                      }
+                    >
+                      <MoonIcon />
+                    </MenuTrigger>
+                  }
+                  label={gt`Snooze window`}
+                  side="bottom"
+                />
+                <MenuPopup align="end">
+                  <SnoozeWindowMenuItems
+                    presets={multiWindowSnoozePresets}
+                    timestampFormat={timestampFormat}
+                    environmentId={members[0]?.environmentId ?? null}
+                    onSnoozeWindow={onSnoozeWindow}
+                  />
+                </MenuPopup>
+              </Menu>
             </div>
           </>
         )}

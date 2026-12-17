@@ -37,6 +37,7 @@ import {
   restoreThreadPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
+  setSnoozedPopoutUntil,
   settlePendingPopoutRestore,
   showThreadPopoutCitation,
   snoozeGroupPopoutWindow,
@@ -697,5 +698,76 @@ describe("threadPopoutStore group ownership", () => {
 
     // Snoozing a non-existent key returns false cleanly.
     expect(snoozePopoutByKey("missing")).toBe(false);
+  });
+
+  it("persists timed window snoozeUntil, allows updating/clearing it, and auto-promotes elapsed snoozes on startup", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      desktopBridge: {
+        allowThreadPopout: vi.fn(async () => {}),
+        revealThreadPopout: vi.fn(async () => {}),
+      },
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storage.set(key, value);
+        },
+        removeItem: (key: string) => {
+          storage.delete(key);
+        },
+      },
+      addEventListener: vi.fn(),
+    });
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-01T12:00:00.000Z"));
+    try {
+      const futureIso = "2026-06-01T13:00:00.000Z";
+      const pastIso = "2026-06-01T11:59:00.000Z";
+
+      const groupWin = makeGroupPopout({
+        key: "thread-groups:timed-1",
+        groups: [groupOne],
+        activeTarget: { kind: "server", threadRef: threadA },
+      });
+      const singleWin = makeSinglePopout(threadC);
+      useThreadPopoutStore.setState({
+        popouts: [groupWin, singleWin],
+        snoozedPopouts: [],
+        pendingRestore: [],
+        citations: {},
+        workingKey: null,
+      });
+
+      expect(snoozeGroupPopoutWindow(groupWin.key, futureIso)).toBe(true);
+      expect(snoozeThreadPopout(threadC, pastIso)).toBe(true);
+      expect(findSnoozedGroupPopout(groupOne.id)?.snoozedUntil).toBe(futureIso);
+      expect(findSnoozedSingleThreadPopout(threadC)?.snoozedUntil).toBe(pastIso);
+
+      // Updating the wake time updates both store and persisted storage.
+      const laterIso = "2026-06-01T14:00:00.000Z";
+      expect(setSnoozedPopoutUntil(groupWin.key, laterIso)).toBe(true);
+      expect(findSnoozedGroupPopout(groupOne.id)?.snoozedUntil).toBe(laterIso);
+
+      // On restart: future snooze stays in snoozedPopouts; elapsed snooze moves to pendingRestore!
+      closeAllThreadPopouts();
+      const pending = hydratePendingPopoutRestores();
+      expect(pending).toEqual([
+        {
+          kind: "thread",
+          environmentId: envId,
+          threadId: threadC.threadId,
+        },
+      ]);
+      expect(useThreadPopoutStore.getState().snoozedPopouts).toHaveLength(1);
+      expect(findSnoozedGroupPopout(groupOne.id)?.snoozedUntil).toBe(laterIso);
+
+      // Clearing snoozedUntil switches the window back to indefinite manual wake.
+      const hydratedGroup = findSnoozedGroupPopout(groupOne.id)!;
+      expect(setSnoozedPopoutUntil(hydratedGroup.key, null)).toBe(true);
+      expect(findSnoozedGroupPopout(groupOne.id)?.snoozedUntil).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
