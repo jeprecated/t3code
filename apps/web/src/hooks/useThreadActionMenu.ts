@@ -21,6 +21,7 @@ import {
   type ThreadId,
   type ContextMenuSource,
 } from "@t3tools/contracts";
+import { use } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
 
@@ -36,9 +37,19 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
-import { popOutThread } from "../threadPopoutActions";
-import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
-import { buildThreadRouteParams } from "../threadRoutes";
+import { OwnerWindowContext } from "../lib/ownerWindow";
+import {
+  popOutThread,
+  popOutThreadGroup,
+  returnGroupFromPopout,
+  returnThreadToMainWindow,
+} from "../threadPopoutActions";
+import {
+  findGroupPopout,
+  isGroupPoppedOut,
+  isSingleThreadPoppedOut,
+  threadPopoutsSupported,
+} from "../threadPopoutStore";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
@@ -89,6 +100,7 @@ export function useThreadActionMenu(input: {
   readonly shortcutLabel?: ThreadActionMenuState["shortcutLabel"];
 }) {
   const m = useMessages();
+  const ownerWindow = use(OwnerWindowContext) ?? undefined;
   const { threadRef, projectCwd, onStartRename, onFind, canShareWithGuest, shortcutLabel } = input;
   const router = useRouter();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -148,7 +160,9 @@ export function useThreadActionMenu(input: {
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-    const wasPoppedOut = isThreadPoppedOut(threadRef);
+    const wasPoppedOut = isSingleThreadPoppedOut(threadRef);
+    const threadGroup = thread.group ?? null;
+    const wasGroupPoppedOut = threadGroup !== null && isGroupPoppedOut(threadGroup.id);
     const items = buildThreadActionMenuItems(
       {
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -157,6 +171,11 @@ export function useThreadActionMenu(input: {
         // With Labs off, an open window still offers its way back.
         canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
         isPoppedOut: wasPoppedOut,
+        canPopoutGroup:
+          threadPopoutsSupported &&
+          threadGroup !== null &&
+          (threadPopoutWindowsEnabled || wasGroupPoppedOut),
+        isGroupPoppedOut: wasGroupPoppedOut,
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
         branch: thread.branch ?? null,
@@ -209,7 +228,7 @@ export function useThreadActionMenu(input: {
                 threadRef.environmentId,
                 m,
               );
-        if (!preset || snoozeAndAdvance(threadRef, preset)) return;
+        if (!preset || snoozeAndAdvance(threadRef, preset, ownerWindow)) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
           failureToast(m(msg("Failed to snooze thread")), squashAtomCommandFailure(result), m);
@@ -246,13 +265,16 @@ export function useThreadActionMenu(input: {
             popOutThread(threadRef, m);
             return;
           }
-          closeThreadPopout(threadRef);
-          // The thread comes into view in the main window. Chosen in the pop-out, its router
-          // also brings that window to the front.
-          void router.navigate({
-            to: "/$environmentId/$threadId",
-            params: buildThreadRouteParams(threadRef),
-          });
+          returnThreadToMainWindow(router, threadRef);
+          return;
+        case "popout-group":
+          if (!threadGroup) return;
+          if (!wasGroupPoppedOut) {
+            popOutThreadGroup(threadGroup, { kind: "server", threadRef }, m);
+            return;
+          }
+          returnGroupFromPopout(threadGroup.id);
+          returnThreadToMainWindow(router, threadRef);
           return;
         case "project-settings": {
           const projects = readProjects();
@@ -282,6 +304,9 @@ export function useThreadActionMenu(input: {
               worktreePath: thread.worktreePath,
               envMode: thread.worktreePath ? "worktree" : "local",
               startFromOrigin: false,
+              ...(thread.group && findGroupPopout(thread.group.id)?.window === ownerWindow
+                ? { group: thread.group }
+                : {}),
             }),
           );
           if (result._tag === "Failure") {
@@ -290,7 +315,7 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "settle":
-          if (settleAndAdvance(threadRef)) return;
+          if (settleAndAdvance(threadRef, ownerWindow)) return;
           await reportFailure(m(msg("Failed to settle thread")), () => settleThread(threadRef));
           return;
         case "unsettle":

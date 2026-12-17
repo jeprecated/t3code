@@ -1,14 +1,18 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import {
   CommandId,
+  isListedThreadLineage,
   type ChatAttachment,
   type MessageId,
   type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
+  type OrchestrationV2ThreadShell,
   type RunId,
   type ServerSettingsError,
   TextGenerationError,
+  type ThreadGroup,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -51,9 +55,48 @@ export class ThreadTitleRegenerationService extends Context.Service<
 >()("t3/orchestration-v2/ThreadTitleRegenerationService") {}
 
 type Outcome =
-  | { readonly status: "renamed"; readonly title: string }
-  | { readonly status: "unchanged" }
+  | {
+      readonly status: "renamed";
+      readonly title: string;
+      readonly matchedGroup?: ThreadGroup | undefined;
+    }
+  | { readonly status: "unchanged"; readonly matchedGroup?: ThreadGroup | undefined }
   | { readonly status: "failed"; readonly message: string };
+
+const MAX_AUTO_GROUP_CANDIDATES = 50;
+
+function collectExistingThreadGroups(
+  threads: ReadonlyArray<OrchestrationV2ThreadShell>,
+): ReadonlyArray<ThreadGroup> {
+  const byId = new Map<string, { group: ThreadGroup; latestActivityAt: string }>();
+  for (const thread of threads) {
+    if (thread.deletedAt != null || thread.archivedAt !== null || thread.group == null) continue;
+    const activityAt = String(thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt);
+    const existing = byId.get(thread.group.id);
+    if (!existing) {
+      byId.set(thread.group.id, { group: thread.group, latestActivityAt: activityAt });
+    } else {
+      if (!existing.group.icon && thread.group.icon) existing.group = thread.group;
+      if (activityAt > existing.latestActivityAt) existing.latestActivityAt = activityAt;
+    }
+  }
+  return [...byId.values()]
+    .toSorted((left, right) => right.latestActivityAt.localeCompare(left.latestActivityAt))
+    .slice(0, MAX_AUTO_GROUP_CANDIDATES)
+    .map((entry) => entry.group);
+}
+
+function matchExistingThreadGroup(
+  existingGroups: ReadonlyArray<ThreadGroup>,
+  rawName: string | null | undefined,
+): ThreadGroup | undefined {
+  const trimmed = rawName?.trim();
+  if (!trimmed) return undefined;
+  const exact = existingGroups.find((group) => group.name.trim() === trimmed);
+  if (exact !== undefined) return exact;
+  const lower = trimmed.toLowerCase();
+  return existingGroups.find((group) => group.name.trim().toLowerCase() === lower);
+}
 
 const MAX_FAILURE_MESSAGE_LENGTH = 300;
 // Bounds all initial-title attempts; runners otherwise wait minutes each, keeping the shimmer on.
@@ -218,10 +261,25 @@ const make = Effect.gen(function* () {
           message: "This thread has no messages to title yet.",
         };
       }
-      const settings = resolveProjectSettings(
-        yield* serverSettings.getSettings,
-        projection.thread.projectId,
-      ).settings;
+      const rawSettings = yield* serverSettings.getSettings;
+      const settings = resolveProjectSettings(rawSettings, projection.thread.projectId).settings;
+      const shouldAutoGroup =
+        input.kind.type === "initial" &&
+        rawSettings.threadGroupsEnabled &&
+        projection.thread.group == null &&
+        settings.threadGroupingInstructions.trim().length > 0 &&
+        isListedThreadLineage(projection.thread.lineage) &&
+        projection.thread.delegatedFrom == null &&
+        projection.thread.workflowRun == null;
+      const existingGroups = shouldAutoGroup
+        ? collectExistingThreadGroups(
+            (yield* threads.getShellSnapshot({ location: "active" })).threads,
+          )
+        : [];
+      const hostName =
+        existingGroups.length > 0
+          ? rawSettings.environmentName.trim() || (yield* HostProcess.Hostname).trim()
+          : "";
       // Storage cleanup removes worktrees but keeps the path; CLIs cannot spawn in a missing cwd.
       const worktreePath = projection.thread.worktreePath;
       const worktreeExists =
@@ -235,14 +293,32 @@ const make = Effect.gen(function* () {
         ...(input.kind.type === "regenerate" ? { previousTitle: projection.thread.title } : {}),
         ...(inherited === undefined ? {} : { forkSource: inherited }),
         instructions: settings.threadTitleInstructions,
+        ...(existingGroups.length > 0
+          ? {
+              grouping: {
+                instructions: settings.threadGroupingInstructions,
+                existingGroups: existingGroups.map((group) => group.name),
+                ...(hostName.length > 0 ? { environmentName: hostName } : {}),
+                workspacePath: project.value.workspaceRoot,
+              },
+            }
+          : {}),
         modelSelection: settings.textGenerationModelSelection,
         projectId: projection.thread.projectId,
       });
+      const matchedGroup =
+        existingGroups.length > 0
+          ? matchExistingThreadGroup(existingGroups, result.group)
+          : undefined;
       const generatedTitle = result.title.trim();
       return generatedTitle === "New thread" ||
         (input.kind.type === "regenerate" && generatedTitle === projection.thread.title.trim())
-        ? { status: "unchanged" as const }
-        : { status: "renamed" as const, title: result.title };
+        ? { status: "unchanged" as const, ...(matchedGroup ? { matchedGroup } : {}) }
+        : {
+            status: "renamed" as const,
+            title: result.title,
+            ...(matchedGroup ? { matchedGroup } : {}),
+          };
     }).pipe(
       Effect.retry({
         times: input.kind.type === "initial" ? 2 : 0,
@@ -268,6 +344,29 @@ const make = Effect.gen(function* () {
       return;
     }
     yield* complete({ ...input, outcome });
+    if (outcome.status !== "failed" && outcome.matchedGroup !== undefined) {
+      yield* threads
+        .dispatch({
+          type: "thread.group.set",
+          commandId: CommandId.make(`${input.requestId}:auto-group`),
+          threadId: input.threadId,
+          group: outcome.matchedGroup,
+          expectedGroup: null,
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.logDebug("Skipped auto-grouping thread after initial title generation", {
+                  threadId: input.threadId,
+                  requestId: input.requestId,
+                  groupId: outcome.matchedGroup?.id,
+                  cause,
+                }),
+          ),
+        );
+    }
   });
 
   return ThreadTitleRegenerationService.of({ execute });

@@ -11,6 +11,8 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
+import { hasRunningBackgroundCommand } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
@@ -52,6 +54,7 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
+  SquareTerminalIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
@@ -365,6 +368,7 @@ function SidebarThreadTooltip({
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
+  const backgroundWork = presentPendingBackgroundWork(thread.pendingBackgroundTasks, m);
   return (
     <>
       <ThreadHoverCard
@@ -474,6 +478,19 @@ function SidebarThreadTooltip({
             <div className="min-w-0 truncate text-foreground/75">
               {terminalProcessLabel(terminalProcessCount, m)}
             </div>
+          </div>
+        ) : null}
+        {backgroundWork ? (
+          <div className="flex min-w-0 items-center gap-2">
+            {backgroundWork.waiting ? (
+              <CircleDotDashedIcon
+                aria-hidden
+                className="size-3 shrink-0 stroke-muted-foreground"
+              />
+            ) : (
+              <SquareTerminalIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+            )}
+            <div className="min-w-0 truncate text-foreground/75">{backgroundWork.title}</div>
           </div>
         ) : null}
         {thread.runtime?.lastError ? (
@@ -718,6 +735,7 @@ const TOP_STATUS_ICONS = {
   failed: CircleAlertFilledIcon,
   done: CircleCheckFilledIcon,
   woke: AlarmClockFilledIcon,
+  command: SquareTerminalIcon,
 } as const;
 
 export function TopStatusIcon(props: {
@@ -850,7 +868,10 @@ export function resolveSidebarThreadStatus(
 }
 
 export function ThreadTopStatusLabel(props: {
-  topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
+  topStatus: Omit<
+    NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>,
+    "icon"
+  > & { icon: keyof typeof TOP_STATUS_ICONS };
   status: ThreadListStatus;
   thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
 }) {
@@ -1123,12 +1144,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const { isUnread, status, isWoke, topStatus } = resolveSidebarThreadStatus(
-    thread,
-    lastVisitedAt,
-    props.wokeAt,
-    gt,
-  );
+  const {
+    isUnread,
+    status,
+    isWoke,
+    topStatus: threadTopStatus,
+  } = resolveSidebarThreadStatus(thread, lastVisitedAt, props.wokeAt, gt);
+  const topStatus =
+    threadTopStatus ??
+    (hasRunningBackgroundCommand(thread.pendingBackgroundTasks)
+      ? {
+          label: gt`Running`,
+          icon: "command" as const,
+          className: "text-muted-foreground",
+        }
+      : null);
   const shouldRecede = shouldRecedeThreadListRow({
     status,
     isUnread,

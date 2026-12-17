@@ -52,7 +52,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { createModelSelection } from "@t3tools/shared/model";
-import { type SetStateAction, useLayoutEffect, useRef } from "react";
+import { type SetStateAction, use, useLayoutEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
@@ -77,7 +77,9 @@ import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
+import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { useThreadPopoutStore } from "../../threadPopoutStore";
 import {
   beginBackgroundDraftSubmissionByRef,
   clearBackgroundDraftSubmissionByRef,
@@ -412,6 +414,7 @@ export function useComposerSend(input: ComposerSendInput) {
     linkCheckoutPullRequest,
   } = input;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
+  const ownerWindow = use(OwnerWindowContext) ?? undefined;
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
@@ -1605,7 +1608,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // Snapshot the next thread now; starting a turn can move this thread in the list.
     const advanceToNextThread =
       submissionIntent === "next" && !isLocalDraftThread
-        ? (planAdvanceToNextThread(scopeThreadRef(environmentId, threadIdForSend)) ??
+        ? (planAdvanceToNextThread(scopeThreadRef(environmentId, threadIdForSend), ownerWindow) ??
           handleNewThreadInActiveProject)
         : null;
     if (failure === null && compactBeforeSend) {
@@ -1713,18 +1716,23 @@ export function useComposerSend(input: ComposerSendInput) {
           createdAt: messageCreatedAt,
         },
       });
+      const inGroupPopout =
+        ownerWindow !== undefined &&
+        useThreadPopoutStore
+          .getState()
+          .popouts.some((popout) => popout.kind === "group" && popout.window === ownerWindow);
       const startPromise = finishProjectCheck ? launch.finally(finishProjectCheck) : launch;
       if (backgroundThreadRef) {
         try {
           backgroundDraftOpened = Boolean(
-            await handleNewThread(
-              scopeProjectRef(activeProject.environmentId, activeProject.id),
-              resolveBackgroundDraftWorkspaceOptions({
+            await handleNewThread(scopeProjectRef(activeProject.environmentId, activeProject.id), {
+              ...resolveBackgroundDraftWorkspaceOptions({
                 envMode: sendEnvMode,
                 branch: activeThreadBranch,
                 startFromOrigin,
               }),
-            ),
+              ...(inGroupPopout && sendGroup ? { group: sendGroup } : {}),
+            }),
           );
         } catch (error) {
           clearBackgroundDraftSubmissionByRef(backgroundThreadRef);
@@ -1791,8 +1799,21 @@ export function useComposerSend(input: ComposerSendInput) {
             });
           }
         } else if (currentRouteThreadKeyRef.current === routeThreadKey) {
-          if (submissionIntent === "background") handleNewThreadInActiveProject();
-          else advanceToNextThread?.();
+          if (submissionIntent === "background") {
+            const activeServerGroup =
+              inGroupPopout && activeThread.group
+                ? draftSendGroup(activeThread.group, activeProject.environmentId)
+                : undefined;
+            if (activeServerGroup) {
+              void handleNewThread(scopeProjectRef(activeProject.environmentId, activeProject.id), {
+                group: activeServerGroup,
+              });
+            } else {
+              handleNewThreadInActiveProject();
+            }
+          } else {
+            advanceToNextThread?.();
+          }
         }
         void recordPromptSent(environmentId);
       }

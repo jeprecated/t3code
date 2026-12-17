@@ -27,6 +27,7 @@ import {
   shortcutForContext,
   shortcutKeyFromEvent,
 } from "../../keybindings";
+import { commandForNewThreadPreset, newThreadPresetIdFromCommand } from "../../newThreadPresets";
 import { getKeyboardLayoutMap } from "../../keyboardLayout";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
@@ -278,10 +279,11 @@ const KEYBINDING_GROUPS = [
       "commandPalette",
       "filePicker",
       "projectSearch",
+      "threadSwitcher",
       "editor",
     ],
   },
-  { id: "threads", title: msg("Threads"), prefixes: ["thread", "chat", "pullRequest"] },
+  { id: "threads", title: msg("Threads"), prefixes: ["thread", "chat", "preset", "pullRequest"] },
   { id: "composer", title: msg("Composer"), prefixes: ["composer", "modelPicker"] },
   { id: "terminal", title: msg("Terminal"), prefixes: ["terminal"] },
   { id: "preview", title: msg("Preview & diff"), prefixes: ["preview", "diff"] },
@@ -539,9 +541,13 @@ export function buildWhenVariableOptions(): ReadonlyArray<WhenVariableOption> {
 
 export function buildKeybindingCommandOptions(
   keybindings: ResolvedKeybindingsConfig,
+  newThreadPresetIds: ReadonlyArray<string> = [],
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<KeybindingCommandOption> {
   const commands = new Set<KeybindingCommand>(STATIC_KEYBINDING_COMMANDS);
+  for (const presetId of newThreadPresetIds) {
+    commands.add(commandForNewThreadPreset(presetId));
+  }
   for (const binding of keybindings) {
     commands.add(binding.command);
   }
@@ -564,6 +570,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.recent.next": msg("Recent Threads: Next"),
   "thread.recent.previous": msg("Recent Threads: Previous"),
   "sidebar.toggle": msg("Sidebar: Toggle"),
+  "sidebar.toggleGroups": msg("Sidebar: Toggle Thread Groups"),
   "navigation.back": msg("Navigation: Back"),
   "navigation.forward": msg("Navigation: Forward"),
   "terminal.toggle": msg("Terminal: Toggle"),
@@ -573,6 +580,9 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "terminal.close": msg("Terminal: Close"),
   "terminal.previous": msg("Terminal: Previous"),
   "terminal.next": msg("Terminal: Next"),
+  "terminal.toggleFloating": msg("Terminal: Toggle Floating"),
+  "terminal.cycleFloatingLayout": msg("Terminal: Cycle Floating Layout"),
+  "terminal.toggleDocked": msg("Terminal: Toggle Docked"),
   "rightPanel.toggle": msg("Right Panel: Toggle"),
   "rightPanel.new": msg("Right Panel: New"),
   "threadPanel.toggle": msg("Thread Panel: Toggle"),
@@ -588,6 +598,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "commandPalette.toggle": msg("Command Palette: Toggle"),
   "filePicker.toggle": msg("File Picker: Toggle"),
   "projectSearch.toggle": msg("Project Search: Toggle"),
+  "threadSwitcher.toggle": msg("Thread Switcher: Toggle"),
   "usage.open": msg("Usage: Toggle"),
   "theme.select": msg("Theme: Select"),
   "appearance.cycle": msg("Appearance: Cycle"),
@@ -599,12 +610,15 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "composer.increaseEffort": msg("Composer: Increase Effort"),
   "composer.decreaseEffort": msg("Composer: Decrease Effort"),
   "composer.mode": msg("Composer: Mode"),
+  "composer.project": msg("Composer: Project"),
   "composer.workspace": msg("Composer: Workspace"),
   "composer.previousWorktree": msg("Composer: Previous Worktree"),
   "composer.branch": msg("Composer: Branch"),
+  "composer.toggleStartFromOrigin": msg("Composer: Toggle Start from Origin"),
   "chat.new": msg("Chat: New"),
   "chat.newLocal": msg("Chat: New Local"),
   "chat.newWithoutProject": msg("Chat: New Without Project"),
+  "chat.newFromPreset": msg("Chat: New From Preset"),
   "chat.find": msg("Chat: Find"),
   "chat.citeSelection": msg("Chat: Cite Selection"),
   "editor.openFavorite": msg("Editor: Open Favorite"),
@@ -621,6 +635,12 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.pin": msg("Thread: Pin"),
   "thread.popout": msg("Thread: Pop Out into Window"),
   "thread.regenerateTitle": msg("Thread: Regenerate Title"),
+  "thread.snooze": msg("Thread: Snooze or Wake"),
+  "thread.snooze.hour": msg("Thread: Snooze 1 Hour"),
+  "thread.snooze.threeHours": msg("Thread: Snooze 3 Hours"),
+  "thread.snooze.evening": msg("Thread: Snooze Until Evening"),
+  "thread.snooze.tomorrow": msg("Thread: Snooze Until Tomorrow"),
+  "thread.snooze.nextWeek": msg("Thread: Snooze Until Next Week"),
   "thread.undo": msg("Thread: Undo"),
 };
 
@@ -665,6 +685,10 @@ export function commandLabel(
     return resolve(
       msg`Run Script: ${{ name: titleCaseCommandSegment(raw.slice("script.".length, -".run".length)) }}`,
     );
+  }
+  const presetId = newThreadPresetIdFromCommand(raw);
+  if (presetId !== null) {
+    return resolve(msg`New Thread Preset: ${{ name: titleCaseCommandSegment(presetId) }}`);
   }
   return raw.split(".").map(titleCaseCommandSegment).join(": ");
 }

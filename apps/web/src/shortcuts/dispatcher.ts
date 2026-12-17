@@ -2,7 +2,7 @@ import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/cont
 
 import { resolveShortcutCommand, type ShortcutMatchContext } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
-import { eventDocument } from "../lib/ownerWindow";
+import { eventDocument, isElementOfAnyWindow } from "../lib/ownerWindow";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -25,6 +25,8 @@ export interface CommandScopeOptions {
   /** When-clause context the dispatcher cannot know (terminalOpen, previewOpen), read at event time. */
   readonly context?: () => Partial<ShortcutMatchContext>;
   readonly keybindings?: () => ResolvedKeybindingsConfig;
+  /** Handles commands `commands` cannot list ahead of time, such as one per saved preset. */
+  readonly fallback?: (command: KeybindingCommand) => CommandHandler | undefined;
   /** For shortcuts that are not keybinding commands (Escape, "/"); runs before command lookup. */
   readonly onKeyDown?: CommandHandler;
   /**
@@ -62,9 +64,9 @@ function readFocusContext(event: KeyboardEvent): Partial<ShortcutMatchContext> {
 
 export function blockConfirmationShortcut(event: KeyboardEvent): boolean {
   const { target } = event;
-  if (!(target instanceof Element) || !target.closest('[role="alertdialog"]')) return false;
+  if (!isElementOfAnyWindow(target) || !target.closest('[role="alertdialog"]')) return false;
   const activatesButton =
-    target instanceof HTMLButtonElement &&
+    target.tagName === "BUTTON" &&
     !(event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) &&
     (event.key === "Enter" || event.key === " ");
   if (!activatesButton) event.preventDefault();
@@ -72,7 +74,7 @@ export function blockConfirmationShortcut(event: KeyboardEvent): boolean {
 }
 
 export function isInsideKeybindingCapture(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[data-keybinding-capture]") !== null;
+  return isElementOfAnyWindow(target) && target.closest("[data-keybinding-capture]") !== null;
 }
 
 function scopeCommandHandler(scope: CommandScope, event: KeyboardEvent) {
@@ -82,11 +84,12 @@ function scopeCommandHandler(scope: CommandScope, event: KeyboardEvent) {
     event,
     options.keybindings?.() ?? appAtomRegistry.get(primaryServerKeybindingsAtom),
     {
-      matchCommand: (candidate) => commands[candidate] !== undefined,
+      matchCommand: (candidate) =>
+        commands[candidate] !== undefined || options.fallback?.(candidate) !== undefined,
       readContext: () => ({ ...readFocusContext(event), ...options.context?.() }),
     },
   );
-  return command === null ? undefined : commands[command];
+  return command === null ? undefined : (commands[command] ?? options.fallback?.(command));
 }
 
 function runScope(scope: CommandScope, event: KeyboardEvent): boolean {
@@ -169,11 +172,16 @@ export function registerCommands(
  * The caller names the command, so a key never reaches a command of the main window's own thread.
  */
 export function runMainWindowCommand(command: KeybindingCommand, event: KeyboardEvent): boolean {
-  for (let index = globalScopes.length - 1; index >= 0; index -= 1) {
-    const scope = globalScopes[index];
-    const handler = scope?.options.view === undefined ? scope?.commands[command] : undefined;
-    if (!handler || (scope?.options.when && !scope.options.when(event))) continue;
-    if (handler(event) !== false) return true;
+  for (const scopes of [captureScopes, globalScopes] as const) {
+    for (let index = scopes.length - 1; index >= 0; index -= 1) {
+      const scope = scopes[index];
+      const handler =
+        scope?.options.view === undefined
+          ? (scope?.commands[command] ?? scope?.options.fallback?.(command))
+          : undefined;
+      if (!handler || (scope?.options.when && !scope.options.when(event))) continue;
+      if (handler(event) !== false) return true;
+    }
   }
   return false;
 }
