@@ -12,7 +12,10 @@ import {
   type ThreadListStatusInput,
   waitsOnlyOnUserAction,
 } from "@t3tools/client-runtime/state/thread-status";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  backgroundWorkHoldsCompletion,
+  hasRunningBackgroundCommand,
+} from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
 import { type M, mSource, msg } from "gt-react";
@@ -59,9 +62,19 @@ import { shouldShowThreadJumpHintsForModifiers } from "../keybindings";
 import { isTerminalFocused, subscribeToTerminalFocusChanges } from "../lib/terminalFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPickerVisibility";
-import { shortcutModifierStore } from "../shortcutModifierState";
+import {
+  shortcutModifierStore,
+  shortcutModifierStoreFor,
+  type ShortcutModifierStore,
+} from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
-import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+import {
+  isRightPanelOpen,
+  selectActiveRightPanel,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+  withoutConversationSurfaces,
+} from "../rightPanelStore";
 import {
   isRecentThreadSwitcherOpen,
   subscribeToRecentThreadSwitcherOpen,
@@ -210,6 +223,19 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
 export type SidebarSection = ThreadListSection;
+
+/** The bottom row above the Snoozed shelf. Working rows count only while that shelf is open. */
+export function lastSidebarJumpThread<T>(input: {
+  readonly mainThreads: readonly T[];
+  readonly workingThreads: readonly T[];
+  readonly workingShelfExpanded: boolean;
+}): T | null {
+  return (
+    (input.workingShelfExpanded ? input.workingThreads.at(-1) : undefined) ??
+    input.mainThreads.at(-1) ??
+    null
+  );
+}
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
@@ -905,28 +931,46 @@ type ThreadStatusInput = Pick<
 };
 
 // Read at event time: subscribing Sidebar to terminal or modifier state re-renders every row.
-export function threadShortcutContext(routeThreadRef: ScopedThreadRef | null) {
+export function threadShortcutContext(
+  routeThreadRef: ScopedThreadRef | null,
+  options?: { readonly doc?: Document; readonly popout?: boolean },
+) {
+  const byThreadKey = useRightPanelStore.getState().byThreadKey;
+  const popoutRightPanel =
+    options?.popout && routeThreadRef !== null
+      ? withoutConversationSurfaces(selectThreadRightPanelState(byThreadKey, routeThreadRef))
+      : null;
+  const popoutActiveSurface = popoutRightPanel?.isOpen
+    ? (popoutRightPanel.surfaces.find(
+        (surface) => surface.id === popoutRightPanel.activeSurfaceId,
+      ) ?? null)
+    : null;
   return {
-    terminalFocus: isTerminalFocused(),
+    terminalFocus: isTerminalFocused(options?.doc),
     terminalOpen:
       routeThreadRef !== null &&
       selectThreadTerminalUiState(
         useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
         routeThreadRef,
       ).terminalOpen,
-    previewFocus: isPreviewFocused(),
-    previewOpen:
-      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, routeThreadRef) ===
-      "preview",
-    rightPanelOpen: isRightPanelOpen(routeThreadRef),
-    modelPickerOpen: isModelPickerOpen(),
+    previewFocus: isPreviewFocused(options?.doc),
+    previewOpen: options?.popout
+      ? popoutActiveSurface?.kind === "preview"
+      : selectActiveRightPanel(byThreadKey, routeThreadRef) === "preview",
+    rightPanelOpen: options?.popout
+      ? (popoutRightPanel?.isOpen ?? false)
+      : isRightPanelOpen(routeThreadRef),
+    modelPickerOpen: isModelPickerOpen(options?.doc),
     isWeb: !isElectron,
     isDesktop: isElectron,
   };
 }
 
 /** Whether the current modifier combination, including none, has been held unchanged for `delayMs`. */
-function createModifierHoldStore(delayMs: number): ClockStore<boolean> {
+function createModifierHoldStore(
+  delayMs: number,
+  modifierStore: ShortcutModifierStore = shortcutModifierStore,
+): ClockStore<boolean> {
   const listeners = new Set<() => void>();
   let held = false;
   let stopDeadline = () => {};
@@ -949,7 +993,7 @@ function createModifierHoldStore(delayMs: number): ClockStore<boolean> {
     subscribe: (listener) => {
       listeners.add(listener);
       if (stopModifiers === null) {
-        stopModifiers = shortcutModifierStore.subscribe(onModifiersChange);
+        stopModifiers = modifierStore.subscribe(onModifiersChange);
         onModifiersChange();
       }
       return () => {
@@ -967,25 +1011,45 @@ function createModifierHoldStore(delayMs: number): ClockStore<boolean> {
 }
 
 const threadJumpModifierHold = createModifierHoldStore(THREAD_JUMP_HINT_SHOW_DELAY_MS);
+const threadJumpHoldByWindow = new WeakMap<Window, ClockStore<boolean>>();
+const jumpHintSubscriberByWindow = new WeakMap<Window, (listener: () => void) => () => void>();
 
-function subscribeToThreadJumpHintInputs(listener: () => void): () => void {
-  const unsubscribeHold = threadJumpModifierHold.subscribe(listener);
-  // The snapshot reads the modifiers; the hold stays silent when it is true across a change.
-  const unsubscribeModifiers = shortcutModifierStore.subscribe(listener);
-  const unsubscribeFocus = subscribeToTerminalFocusChanges(listener);
-  const unsubscribeTerminals = useTerminalUiStateStore.subscribe(listener);
-  const unsubscribeRightPanels = useRightPanelStore.subscribe(listener);
-  const unsubscribeModelPicker = subscribeToModelPickerVisibility(listener);
-  const unsubscribeSwitcher = subscribeToRecentThreadSwitcherOpen(listener);
-  return () => {
-    unsubscribeHold();
-    unsubscribeModifiers();
-    unsubscribeFocus();
-    unsubscribeTerminals();
-    unsubscribeRightPanels();
-    unsubscribeModelPicker();
-    unsubscribeSwitcher();
+function threadJumpHoldFor(view: Window): ClockStore<boolean> {
+  if (view === window) return threadJumpModifierHold;
+  let store = threadJumpHoldByWindow.get(view);
+  if (store === undefined) {
+    store = createModifierHoldStore(THREAD_JUMP_HINT_SHOW_DELAY_MS, shortcutModifierStoreFor(view));
+    threadJumpHoldByWindow.set(view, store);
+  }
+  return store;
+}
+
+function subscribeToThreadJumpHintInputsFor(view: Window): (listener: () => void) => () => void {
+  let subscriber = jumpHintSubscriberByWindow.get(view);
+  if (subscriber !== undefined) return subscriber;
+  const hold = threadJumpHoldFor(view);
+  const modifiers = shortcutModifierStoreFor(view);
+  subscriber = (listener: () => void) => {
+    const unsubscribeHold = hold.subscribe(listener);
+    // The snapshot reads the modifiers; the hold stays silent when it is true across a change.
+    const unsubscribeModifiers = modifiers.subscribe(listener);
+    const unsubscribeFocus = subscribeToTerminalFocusChanges(listener, view);
+    const unsubscribeTerminals = useTerminalUiStateStore.subscribe(listener);
+    const unsubscribeRightPanels = useRightPanelStore.subscribe(listener);
+    const unsubscribeModelPicker = subscribeToModelPickerVisibility(listener);
+    const unsubscribeSwitcher = subscribeToRecentThreadSwitcherOpen(listener);
+    return () => {
+      unsubscribeHold();
+      unsubscribeModifiers();
+      unsubscribeFocus();
+      unsubscribeTerminals();
+      unsubscribeRightPanels();
+      unsubscribeModelPicker();
+      unsubscribeSwitcher();
+    };
   };
+  jumpHintSubscriberByWindow.set(view, subscriber);
+  return subscriber;
 }
 
 /**
@@ -997,15 +1061,22 @@ function subscribeToThreadJumpHintInputs(listener: () => void): () => void {
 export function useThreadJumpHintsVisible(
   keybindings: ResolvedKeybindingsConfig,
   routeThreadRef: ScopedThreadRef | null,
+  options?: { readonly view?: Window; readonly popout?: boolean },
 ): boolean {
+  const view = options?.view ?? window;
+  const hold = threadJumpHoldFor(view);
+  const modifiers = shortcutModifierStoreFor(view);
   return React.useSyncExternalStore(
-    subscribeToThreadJumpHintInputs,
+    subscribeToThreadJumpHintInputsFor(view),
     () =>
-      threadJumpModifierHold.getSnapshot() &&
+      hold.getSnapshot() &&
       !isRecentThreadSwitcherOpen() &&
-      shouldShowThreadJumpHintsForModifiers(shortcutModifierStore.getSnapshot(), keybindings, {
+      shouldShowThreadJumpHintsForModifiers(modifiers.getSnapshot(), keybindings, {
         platform: navigator.platform,
-        context: threadShortcutContext(routeThreadRef),
+        context: threadShortcutContext(
+          routeThreadRef,
+          options?.popout ? { doc: view.document, popout: true } : { doc: view.document },
+        ),
       }),
   );
 }
@@ -1388,6 +1459,15 @@ export function resolveThreadStatusPill(input: {
       label: msg("Completed"),
       colorClass: "text-emerald-600 dark:text-emerald-300/90",
       dotClass: "bg-emerald-500 dark:bg-emerald-300/90",
+      pulse: false,
+    };
+  }
+
+  if (hasRunningBackgroundCommand(thread.pendingBackgroundTasks ?? [])) {
+    return {
+      label: msg("Running"),
+      colorClass: "text-sidebar-muted-foreground",
+      dotClass: "bg-sidebar-muted-foreground",
       pulse: false,
     };
   }

@@ -17,11 +17,11 @@ import { toastManager } from "./ui/toast";
 
 export { snoozeWakeLabel, type SnoozePreset };
 
-/** The snooze menu for a thread, from its environment's presets, read when the menu opens. */
+/** The snooze menu for a thread or pop-out window, from the environment's presets when known. */
 export function resolveSnoozePresets(
   now: Date,
   timestampFormat: TimestampFormat,
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<SnoozePreset> {
   return resolveSharedSnoozePresets(now, snoozeOptions(timestampFormat, environmentId), resolve);
@@ -32,8 +32,9 @@ export function pickSnoozePreset(
   shown: ReadonlyArray<SnoozePreset>,
   id: string,
   timestampFormat: TimestampFormat,
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   resolve: MessageResolver = mSource,
+  subject: "thread" | "window" = "thread",
 ): SnoozePreset | undefined {
   const picked = pickSharedSnoozePreset({
     shown,
@@ -45,18 +46,22 @@ export function pickSnoozePreset(
   if (!picked) {
     toastManager.add({
       type: "warning",
-      title: resolve(msg("Could not snooze thread")),
+      title:
+        subject === "window"
+          ? resolve(msg("Could not snooze window"))
+          : resolve(msg("Could not snooze thread")),
       description: resolve(msg("That snooze time has passed. Choose another time.")),
     });
   }
   return picked;
 }
 
-function snoozeOptions(timestampFormat: TimestampFormat, environmentId: EnvironmentId) {
+function snoozeOptions(timestampFormat: TimestampFormat, environmentId: EnvironmentId | null) {
   const locale = getFormattingLocale();
-  const presets = appAtomRegistry.get(
-    serverEnvironment.settingsValueAtom(environmentId),
-  )?.snoozePresets;
+  const presets =
+    environmentId === null
+      ? undefined
+      : appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.snoozePresets;
   return {
     ...(presets ? { presets } : {}),
     formatTime: (date: Date) => formatShortTimestamp(date.toISOString(), timestampFormat, locale),

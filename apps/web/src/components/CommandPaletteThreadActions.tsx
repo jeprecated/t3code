@@ -16,6 +16,7 @@ import {
   MessageSquareIcon,
   MessageSquarePlusIcon,
   MonitorUpIcon,
+  MoonIcon,
   PinIcon,
   PinOffIcon,
   RefreshCwIcon,
@@ -49,6 +50,7 @@ const ICONS: Record<string, LucideIcon> = {
   "message-square": MessageSquareIcon,
   "message-square-plus": MessageSquarePlusIcon,
   "monitor-up": MonitorUpIcon,
+  moon: MoonIcon,
   pin: PinIcon,
   "pin-off": PinOffIcon,
   "refresh-cw": RefreshCwIcon,
@@ -63,10 +65,22 @@ const SKIPPED: ReadonlySet<ThreadActionMenuId> = new Set([
   "rename",
   "project-settings",
   "copy-thread",
+  "snooze-window",
 ]);
 
 const SEARCH_TERMS: Partial<Record<ThreadActionMenuId, ReadonlyArray<string>>> = {
   popout: ["popout", "pop out", "detach", "window", "new window", "main window"],
+  "popout-group": [
+    "popout",
+    "pop out",
+    "group",
+    "popout group",
+    "detach",
+    "window",
+    "new window",
+    "main window",
+    "sidebar",
+  ],
 };
 
 /** The open thread's menu actions (settle, pin, snooze, archive...) as palette rows. */

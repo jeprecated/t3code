@@ -7440,6 +7440,15 @@
   "abd95723403df0ca": ["Nowy wątek w ", ["project"]],
   "7ad1ff3a368cfe88": "Nowy wątek w...",
   "571ffaa4bc0b1432": "Nowy wątek bez projektu",
+  "2797efadf502ca65": "Dopóki go nie otworzę",
+  "48c361b2a659bf0a": "Uśpij okno",
+  "74f11ba9d3fa4351": ["Budzi się ", ["when"]],
+  "eb0e3c8812c54079": "Zamknij to okno i zachowaj jego wątki w sekcji Odpięte",
+  "551e8f47f182fef1": "Uśpione okno grupy",
+  "1ca2fe49e82ac623": "Uśpione okno wątku",
+  "c5f2caa8ae0169bc": ["Otwórz uśpione okno: ", ["name"]],
+  "c054f9ac41349e4e": "Otwórz uśpione okno...",
+  "2a4f0f528cbea810": "Uśpione okna",
   "9a9813c9ac981d18": "Klasyfikuj zgłoszenie",
   "e11e974339bb75ad": "Agent bada problem z T3 Code i pomaga utworzyć zgłoszenie",
   "f6386ab1adfc0f0a": "Znajdź w bieżącym wątku",
@@ -7635,6 +7644,7 @@
   "1f3c5326013a2ef9": "Godziny",
   "fa0ad46087381b40": "Dni",
   "f6d726d56ccfbc87": "Niestandardowe uśpienie",
+  "39e2014477feb702": "Wybierz, kiedy to uśpione okno ma się ponownie otworzyć.",
   "0b2f3c24621a97aa": "Wybierz, kiedy uśpione wątki wrócą do Twojej skrzynki odbiorczej.",
   "698572b38331f588": "Data i godzina",
   "eb146ff3df3d7caf": "Czas trwania",
@@ -8658,6 +8668,7 @@
   "290697130e4e1406": "Ponowne łączenie",
   "63017a5a1c6eb4e8": "Offline",
   "6268469827bc3657": "Plan gotowy",
+  "5f2dcfb11e0bb5cc": "Nie udało się uśpić okna",
   "1afc6188772d29dd": "Nie udało się uśpić wątku",
   "feb74aaaa671c005": "Ten czas uśpienia już minął. Wybierz inny czas.",
   "9fc9c45ad6a9bd17": "Działanie na wątku niedostępne",
@@ -8720,7 +8731,30 @@
   "bce781677dec6069": "Nie udało się zarchiwizować wątku",
   "5e26a7ec14a66804": ["Usunąć wątek \\\"", ["title"], "\\\"?"],
   "58be89b53188dea6": "To trwale czyści historię konwersacji tego wątku.",
+  "3991729c29c3848b": "Pokaż płaską listę wątków",
+  "fdd25f84c8e0de20": "Grupuj według grup wątków",
+  "1b775ef0f934930b": ["Pokaż płaską listę wątków (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Grupuj według grup wątków (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Dodaj grupę do okna",
+  "1fe338fc7173159f": "Przenieś z okna",
+  "1ddd374e68bda674": ["Przenieś z ", ["window"]],
   "2713f967f437f01d": "Nie udało się usunąć wątku",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " grupy"],
+        "many": [["count"], " grup"],
+        "one": [["count"], " grupa"],
+        "other": [["count"], " grup"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Przełącz pasek boczny grupy",
+  "06d824749013e56a": "Nowy wątek w grupie",
+  "f9165a3feb1a71e1": "Brak innych grup",
+  "c744d496f126b536": "Dopóki go nie otworzę",
   "2a75a0477e58f02c": ["Projekty: ", ["projects"]],
   "985e9f1dac7c604e": "Szukaj projektów",
   "c5411f9b4e5753a8": "Szukaj projektów...",
@@ -8818,6 +8852,26 @@
   "3cfff9baf0809826": "Prośba gościa",
   "fdfb7966ab932a7c": "Wymagane dane",
   "c14ef1651db95d7f": "Otwórz wątek",
+  "c23ecc6b1bc89ff8": ["Przełącz pasek boczny grupy (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "Nie wybrano wątku",
+  "a323ac1f74d049f5": [
+    "Ten wątek znajduje się w uśpionym oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "9484b997a422a989": [
+    "Ten wątek jest otwarty w oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "3e526541b5087c06": "Przywróć grupę tutaj",
+  "22ef5799787aff5d": "Otwórz okno",
   "70bdebaa3d291d3b": "Wątek niedostępny",
   "f3de0e2fedbaace6": "Nie udało się wczytać tego wątku",
   "a351ebbdcf1a3f7a": "Ten wątek znajduje się w środowisku, z którym ta aplikacja nie jest połączona.",
@@ -9298,7 +9352,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9307,7 +9365,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9316,7 +9378,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9325,7 +9391,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -9577,6 +9647,7 @@
   "e33e526a47f7ef55": "Gałąź",
   "ab5f392a477e78d2": "Odrzuć szkic",
   "4764ea56fa675e1b": "Znajdź w wątku",
+  "51fbcc953565d1a5": "Otwórz grupę w osobnym oknie",
   "b0ee53f27b5d15c8": ["Nowy wątek na ", ["branch"]],
   "b57c98da94af259e": "Odepnij wątek",
   "2d8ddf92810b7fc5": "Przypnij wątek",
@@ -9600,6 +9671,7 @@
   "53f81ff92ff07943": "Identyfikator wątku",
   "875235e18aff9e7e": "Zarchiwizuj wątek",
   "22cdd22bba830acc": "Usuń",
+  "5cbf307659190dd6": "Przywróć grupę do głównego okna",
   "6ac6617c5cc58099": "Generowanie tytułu nie powiodło się.",
   "9c3335ce1b33fac4": "Nie udało się wygenerować ponownie tytułu wątku",
   "c08c99c7d9ab54c8": [
@@ -11956,6 +12028,40 @@
   "cf13d3cec58613fb": "Brak projektu",
   "7ac4455553fe632a": "Kontynuuj",
   "dbdefddd97dbdbac": "Przenieś wątek",
+  "c99634d60f5d40a5": "Odśwież karty Firefoksa",
+  "1f4972e242d19b87": "Porthole nie jest połączony z Firefoksem.",
+  "db483b410c47c925": "Karty Firefoksa (Porthole)",
+  "954f38877bb06080": "Nowa karta Firefoksa",
+  "22907d4be686e708": "Dołącz kartę Firefoksa",
+  "ef8bc0ebae9abfa0": "Zamknij kartę w Firefoksie",
+  "e51c968ce22b132a": "Twoja karta Firefoksa udostępniona przez Porthole",
+  "3a251b7855e1ebeb": "Firefox",
+  "7583efb23ef3cef4": "Nie można otworzyć karty Firefoksa",
+  "7a96a0d7b8947415": [
+    "Brak udostępnionych okien Firefoksa. Uruchom ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "porthole browser share"
+    },
+    " na",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ", aby udostępnić okno."
+  ],
+  "62d42685dbbcec26": [
+    "Brak udostępnionych okien Firefoksa. Uruchom ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "porthole browser share"
+    },
+    ", aby udostępnić okno."
+  ],
   "2eb5dc55455e0d27": "(pusta odpowiedź)",
   "afe99176d9110617": "Forkuj z tej odpowiedzi",
   "11fc20f20336b19a": "Odpowiedz na tę odpowiedź",
@@ -14770,7 +14876,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16623,7 +16739,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17399,7 +17522,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -18876,6 +19004,7 @@
   "2f33fd4ba878579a": "Kolejka: Wyślij pierwszą wiadomość w kolejce",
   "f86dc7ceaa1160a9": "Kolejka: Edytuj ostatnią wiadomość w kolejce",
   "7becdc6f3255bcdb": "Panel boczny: Przełącz",
+  "b1019e228c23c4af": "Pasek boczny: przełącz grupy wątków",
   "a18ad75272919742": "Ostatnie wątki: Następny",
   "ce5ca2a15e248983": "Ostatnie wątki: Poprzedni",
   "1f7a97cb2d7aeefd": "Nawigacja: Wstecz",
@@ -19012,6 +19141,7 @@
   "5e44213d3518a6cd": "beta grupa powiązane wątki panel boczny komputery dodaj do grupy przenieś do grupy organizuj uporządkuj według tematu projekty forki subagenci",
   "d15c3375b72fa1de": "Pokazuj wątki w folderach w dwóch wierszach: tytuł, a pod nim elementy, które umieścisz na karcie wątku na pasku bocznym w sekcji Wygląd.",
   "6601877529f4e924": "Wiersze folderów w dwóch liniach",
+  "c946d7ba5bc565f1": "Otwieraj wątek lub grupę wątków w osobnym oknie z menu tytułu lub menu kontekstowego.",
   "ce10c93218c1a0df": "Zabarwia grupę wątków i jej wątki kolorem ikony grupy.",
   "76d55f86413808ad": "Tło w kolorze grupy",
   "0fe6e693462795bc": "beta grupa wątków odcień kolor tło wyróżnienie pasek boczny tint colour background",
@@ -20643,6 +20773,7 @@
   "e339939e626a458a": "Potwierdzenie usunięcia",
   "37332cedde655a07": "Skrót wyjścia",
   "80689a0dc7d82e6c": "Instrukcje tytułów wątków",
+  "44a14be62f4bc904": "Thread grouping instructions",
   "3536e53c8aeccfaa": "Przywrócić ustawienia domyślne?",
   "921adb918d97c345": ["To zresetuje: ", ["settings"], "."],
   "ca14743711c0ef6a": "Nie udało się przywrócić ustawień motywu",
@@ -22245,6 +22376,9 @@
   "fa7d4ad3c25e571f": "Wybierz, co pokazuje karta szczegółów wątku. Na karcie kliknij prawym przyciskiem, aby otworzyć tę listę, albo przeciągnij element, aby go przenieść.",
   "924e03e2b25540c1": "Zresetuj szczegóły wątku do domyślnych",
   "6376ba05eace0f70": ["Szczegóły wątku: włączone ", ["enabled"], " z ", ["total"]],
+  "6a54f1d1200038c2": "Automatically places new ungrouped threads into an existing thread group during initial title generation.",
+  "ce4a5605c3c6f074": "Reset thread grouping instructions to default",
+  "e9cb3713e2f73c66": "Group deploy and infra threads into \"Ops\". Leave one-off questions ungrouped.",
   "101fae6e491fcc9e": "Dołączane do promptu przy nowych i ponownie generowanych tytułach wątków.",
   "c8d5543577ecec87": "Zresetuj instrukcje tytułów wątków do domyślnych",
   "4a1a459e284d0d3e": "Ograniczaj tytuły do kilku słów. Zaczynaj od głównego tematu.",
@@ -22847,6 +22981,7 @@
   "d5a157cc8a5c372f": "potwierdzenie aplikacja desktopowa wyjście bezpośrednie przytrzymaj podwójne kliknięcie naciśnij dwukrotnie",
   "2446344cc0192553": "generowane tytuły wątków kontrola wersji treść domyślny dostawca",
   "d503b7b5c884e329": "generowane tytuły wątków prompt własny styl nazewnictwo zmień nazwę wygeneruj ponownie",
+  "a0f1871ce619b99e": "auto group thread groups classify organize host repo project instructions",
   "4a586e2689f2d497": "o programie sprawdź aktualizacje pobierz zainstaluj uaktualnij wydanie",
   "44d8a71d6a8af6ff": "kanał wydań stable najnowszy nightly przedpremierowy",
   "57e546f4a6e5972e": "komenda t3",
@@ -23126,13 +23261,28 @@
   "4845d80ee1fe19a3": "Do ustąpienia problemu",
   "8ecce321b138f497": "Na 1 godzinę",
   "ade891d044b9530c": "Do jutra",
+  "12f29c4337365582": "Otwórz okno",
+  "2f853f8d46b7287a": "Show window",
+  "ec4f6e28432c3506": "Uśpij do",
+  "e723dea9d132c20c": "Return group here",
+  "a24cc16325f1a942": "Return all groups in window",
+  "a62f0409765e0636": "Return thread here",
+  "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Okno uśpione",
+  "a8e4cca7341ff5dd": ["Uśpij okno ", ["name"]],
+  "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Uśpij okno ", ["title"]],
+  "460decc98cf1e623": "Return thread to main window",
+  "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", potrzebuje Ciebie",
   "47b0ec14afc8d78e": ", niepowodzenie",
   "d65c42826207b5ea": ", gotowe",
   "ed6d7d499e49f776": ", pracuje",
   "e2d530b6975f1016": "Ukryj powiadomienie o aktualizacji dostawcy",
   "3cef7762c22f5fb1": "Ukryj do zmiany stanu dostawcy",
+  "1cc35894442ab9d2": "Otwarto w osobnym oknie",
   "0d3c18666db35887": ["Działania dla grupy ", ["name"]],
+  "696885e9e5e92759": "Wróć do głównego okna",
   "e63f39d2dec63ede": "Odepnij grupę",
   "9f574222c0dc9b59": "Przypnij grupę",
   "d13b02f1d40e3334": "Otwórz grupę ponownie",
@@ -23140,7 +23290,15 @@
   "1a6b9a352e22522d": "Wybudź grupę",
   "4f6d4b853f5e7adc": "Odłóż grupę",
   "67f766e89d72d0c8": "Rozgrupuj wątki",
+  "fd3f23d69c14248f": "Uśpione",
+  "946196e49bad6204": "Dokończone",
+  "0a792febe10b2466": "Przywróć wszystko do głównego okna",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nowy wątek w grupie",
+  "487153d23f9c0188": "Uśpij okno",
+  "14fdf7f8bff6ac85": "Otwórz w osobnym oknie",
+  "2cc2fbc252984d91": "Przenieś do okna",
+  "b91b15d9e74b590c": "Dodaj do okna",
   "3054a3b9fe618eeb": ["W grupie ", ["name"]],
   "689aaab6a2ebc383": ["Nowy wątek (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Ostatnie wyszukiwania",
@@ -25039,15 +25197,33 @@
   "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
   "7fb949a3145125c8": "Parowanie…",
   "d1f5354a78226035": "Ten wątek jest w osobnym oknie",
+  "5402e07b7c8c30ac": "Wróć do okna grupy",
   "8f854df0cff4fba4": "Przywróć tutaj",
+  "a8b65c9e8f9515b3": [
+    "Ten szkic znajduje się w uśpionym oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "b13e9cb647d5fb6a": [
+    "Ten szkic jest otwarty w oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
   "42b160509203f90d": "Pokaż okno",
+  "db5ca4f8bad18fad": "Okno tego wątku jest uśpione",
   "4e4aef4304d3d46b": "Wróć do głównego okna",
   "fdce7a834dd0dc4e": "Otwórz w osobnym oknie",
   "1fc9a5b50f2757e7": "Nie udało się otworzyć okna wątku",
+  "f97598ee6cb341e6": "Nie udało się otworzyć okna grupy",
   "9bcd5d376f71671d": "Ta karta przeglądarki jest w głównym oknie",
   "8d5cae422ef84b98": "Wróć do głównego okna, aby zobaczyć przeglądarkę",
   "33f48a29f21532b7": "Wątek: Otwórz w osobnym oknie",
-  "4d8fc9313e363b2d": "Otwórz wątek w osobnym oknie z menu jego tytułu lub menu pod prawym przyciskiem myszy.",
   "d5955ff43dc976f4": "Osobne okna wątków",
   "0419a86dcbff1088": "beta popout odłącz pływające osobne wątek okno",
   "1157f537c401b4c1": "Pokaż subagentów",

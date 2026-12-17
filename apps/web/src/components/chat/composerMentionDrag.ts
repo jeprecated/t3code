@@ -1,15 +1,32 @@
-import { PullRequestContextMetadata } from "@t3tools/contracts";
+import { EnvironmentId, PullRequestContextMetadata, ThreadId } from "@t3tools/contracts";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { Option, Schema } from "effect";
+
+import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const COMPOSER_MENTION_DRAG_TYPE = "application/x-t3code-composer-mention";
 
 export const COMPOSER_PULL_REQUEST_DRAG_TYPE = "application/x-t3code-pull-request";
 
+export const COMPOSER_THREAD_CONTEXT_DRAG_TYPE = "application/x-t3code-thread-context";
+
 const PullRequestDragPayload = Schema.fromJsonString(PullRequestContextMetadata);
 const decodePullRequestPayload = Schema.decodeUnknownOption(PullRequestDragPayload);
 
 export const encodePullRequestDragPayload = Schema.encodeSync(PullRequestDragPayload);
+
+const ThreadContextDragPayload = Schema.fromJsonString(
+  Schema.Array(
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      title: Schema.String,
+    }),
+  ),
+);
+const decodeThreadContextPayload = Schema.decodeUnknownOption(ThreadContextDragPayload);
+
+export const encodeThreadContextDragPayload = Schema.encodeSync(ThreadContextDragPayload);
 
 export function composerMentionFromTreePath(treePath: string): string | null {
   const relativePath = treePath.replace(/\/+$/, "");
@@ -21,7 +38,9 @@ export function composerMentionFromTreePath(treePath: string): string | null {
 
 export function dataTransferHasComposerMention(types: ReadonlyArray<string>): boolean {
   return (
-    types.includes(COMPOSER_MENTION_DRAG_TYPE) || types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)
+    types.includes(COMPOSER_MENTION_DRAG_TYPE) ||
+    types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE) ||
+    types.includes(COMPOSER_THREAD_CONTEXT_DRAG_TYPE)
   );
 }
 
@@ -42,6 +61,7 @@ interface ComposerMentionDragEvent {
 export interface ComposerMentionDropHost {
   insertMentionAtEnd(text: string): boolean;
   insertPullRequestAtEnd(pullRequest: PullRequestContextMetadata): boolean;
+  insertThreadContexts?: (refs: ReadonlyArray<ThreadContextDropRef>) => void;
   setDragActive(active: boolean): void;
   onInsertRejected(): void;
 }
@@ -84,6 +104,15 @@ export function makeComposerMentionDragHandlers(
         return;
       }
       host.setDragActive(false);
+      if (event.dataTransfer.types.includes(COMPOSER_THREAD_CONTEXT_DRAG_TYPE)) {
+        const threads = decodeThreadContextPayload(
+          event.dataTransfer.getData(COMPOSER_THREAD_CONTEXT_DRAG_TYPE),
+        );
+        if (Option.isSome(threads) && threads.value.length > 0) {
+          host.insertThreadContexts?.(threads.value);
+        }
+        return;
+      }
       if (event.dataTransfer.types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)) {
         const pullRequest = decodePullRequestPayload(
           event.dataTransfer.getData(COMPOSER_PULL_REQUEST_DRAG_TYPE),

@@ -6751,6 +6751,15 @@
   "abd95723403df0ca": ["Nouveau fil dans ", ["project"]],
   "7ad1ff3a368cfe88": "Nouveau fil dans...",
   "571ffaa4bc0b1432": "Nouveau fil sans projet",
+  "2797efadf502ca65": "Jusqu’à ce que je l’ouvre",
+  "48c361b2a659bf0a": "Reporter la fenêtre",
+  "74f11ba9d3fa4351": ["Réveil ", ["when"]],
+  "eb0e3c8812c54079": "Fermer cette fenêtre tout en gardant ses fils dans Détachés",
+  "551e8f47f182fef1": "Fenêtre de groupe reportée",
+  "1ca2fe49e82ac623": "Fenêtre de fil reportée",
+  "c5f2caa8ae0169bc": ["Ouvrir la fenêtre reportée : ", ["name"]],
+  "c054f9ac41349e4e": "Ouvrir une fenêtre reportée...",
+  "2a4f0f528cbea810": "Fenêtres reportées",
   "9a9813c9ac981d18": "Trier un ticket",
   "e11e974339bb75ad": "Un agent examine un problème de T3 Code et vous aide à ouvrir un ticket",
   "f6386ab1adfc0f0a": "Rechercher dans le fil actuel",
@@ -6938,6 +6947,7 @@
   "1f3c5326013a2ef9": "Heures",
   "fa0ad46087381b40": "Jours",
   "f6d726d56ccfbc87": "Report personnalisé",
+  "39e2014477feb702": "Choisissez quand cette fenêtre reportée se rouvrira.",
   "0b2f3c24621a97aa": "Choisissez quand les fils reportés reviennent dans votre boîte de réception.",
   "698572b38331f588": "Date et heure",
   "eb146ff3df3d7caf": "Durée",
@@ -7935,6 +7945,7 @@
   "290697130e4e1406": "Reconnexion",
   "63017a5a1c6eb4e8": "Hors ligne",
   "6268469827bc3657": "Plan prêt",
+  "5f2dcfb11e0bb5cc": "Impossible de reporter la fenêtre",
   "1afc6188772d29dd": "Impossible de reporter le fil",
   "feb74aaaa671c005": "Cette heure de report est passée. Choisissez-en une autre.",
   "9fc9c45ad6a9bd17": "Action sur le fil indisponible",
@@ -7993,7 +8004,28 @@
   "bce781677dec6069": "Échec de l’archivage du fil",
   "5e26a7ec14a66804": ["Supprimer le fil « ", ["title"], " » ?"],
   "58be89b53188dea6": "Cela efface définitivement l’historique de conversation de ce fil.",
+  "3991729c29c3848b": "Afficher la liste plate des fils",
+  "fdd25f84c8e0de20": "Regrouper par groupe de fils",
+  "1b775ef0f934930b": ["Afficher la liste plate des fils (", ["shortcut"], ")"],
+  "3bd1e243ccd72085": ["Regrouper par groupe de fils (", ["shortcut"], ")"],
+  "f323eab560dc4736": "Ajouter un groupe à la fenêtre",
+  "1fe338fc7173159f": "Déplacer depuis la fenêtre",
+  "1ddd374e68bda674": ["Déplacer depuis ", ["window"]],
   "2713f967f437f01d": "Échec de la suppression du fil",
+  "7c8917d2c83215d7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " groupe"],
+        "other": [["count"], " groupes"]
+      }
+    ]
+  ],
+  "9123e20347c827af": "Afficher/masquer la barre latérale du groupe",
+  "06d824749013e56a": "Nouveau fil dans le groupe",
+  "f9165a3feb1a71e1": "Aucun autre groupe",
+  "c744d496f126b536": "Jusqu’à ce que je l’ouvre",
   "2a75a0477e58f02c": ["Projets : ", ["projects"]],
   "985e9f1dac7c604e": "Rechercher des projets",
   "c5411f9b4e5753a8": "Rechercher des projets...",
@@ -8089,6 +8121,24 @@
   "3cfff9baf0809826": "Demande d’invité",
   "fdfb7966ab932a7c": "Réponse requise",
   "c14ef1651db95d7f": "Ouvrir le fil",
+  "c23ecc6b1bc89ff8": ["Afficher/masquer la barre latérale du groupe (", ["shortcut"], ")"],
+  "71fcf6af1db8af7d": "Aucun fil sélectionné",
+  "a323ac1f74d049f5": [
+    "Ce fil est dans la fenêtre reportée ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9484b997a422a989": [
+    "Ce fil est ouvert dans la fenêtre ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3e526541b5087c06": "Ramener le groupe ici",
+  "22ef5799787aff5d": "Ouvrir la fenêtre",
   "70bdebaa3d291d3b": "Fil indisponible",
   "f3de0e2fedbaace6": "Impossible de charger ce fil",
   "a351ebbdcf1a3f7a": "Ce fil se trouve dans un environnement auquel cette app n’est pas connectée.",
@@ -8447,7 +8497,11 @@
           [
             "term",
             "select",
-            { "cr": "demande de modification", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "demande de modification",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8456,7 +8510,11 @@
           [
             "term",
             "select",
-            { "cr": "demandes de modification", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "demandes de modification",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -8700,6 +8758,7 @@
   "e33e526a47f7ef55": "Branche",
   "ab5f392a477e78d2": "Abandonner le brouillon",
   "4764ea56fa675e1b": "Rechercher dans le fil",
+  "51fbcc953565d1a5": "Détacher le groupe dans une fenêtre",
   "b0ee53f27b5d15c8": ["Nouveau fil sur ", ["branch"]],
   "b57c98da94af259e": "Désépingler le fil",
   "2d8ddf92810b7fc5": "Épingler le fil",
@@ -8723,6 +8782,7 @@
   "53f81ff92ff07943": "ID du fil",
   "875235e18aff9e7e": "Archiver le fil",
   "22cdd22bba830acc": "Supprimer",
+  "5cbf307659190dd6": "Ramener le groupe dans la fenêtre principale",
   "6ac6617c5cc58099": "Échec de la génération du titre.",
   "9c3335ce1b33fac4": "Échec de la régénération du titre du fil",
   "c08c99c7d9ab54c8": [
@@ -13702,7 +13762,17 @@
   "ec4bf0bce12d6b9c": "Association...",
   "3e42814d5a07cf27": "Associer",
   "2fa87a620c5db1e0": "Associer une pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " veut fusionner dans ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " veut fusionner dans ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "0132728080519974": [
     "Impossible de copier le lien de la ",
@@ -15361,7 +15431,14 @@
   "90084d8fffa782d8": "Associée par vous",
   "d7ed527e069220cf": "Créée depuis ce fil",
   "8f6d43742110dd63": "Associée par l’agent",
-  "a3d03da7c8b9912e": ["associée", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "associée",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Trouvée dans la pile",
   "edd5611a96a67013": "Écartée",
   "3d6039f3e56f6448": "En attente de l’état de l’hôte",
@@ -15394,10 +15471,24 @@
   "5f029a6440de2840": "Éléments associés indisponibles",
   "f4c3f09d10b451b3": "L’environnement du fil n’est pas disponible.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " associée"], "other": [["count"], " associées"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " associée"],
+        "other": [["count"], " associées"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " ouverte"], "other": [["count"], " ouvertes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ouverte"],
+        "other": [["count"], " ouvertes"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Surveillance : l’agent se réveille quand les checks se terminent, que quelqu’un commente ou que la branche entre en conflit",
   "15a560968264b0ed": "Ouvrir",
@@ -16090,7 +16181,16 @@
   "e05df18a60c4310e": "Politique partagée",
   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "seconde",
+        "other": "secondes"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
@@ -17499,6 +17599,7 @@
   "2f33fd4ba878579a": "File d’attente : envoyer le premier message en attente",
   "f86dc7ceaa1160a9": "File d’attente : modifier le dernier message en attente",
   "7becdc6f3255bcdb": "Barre latérale : afficher/masquer",
+  "b1019e228c23c4af": "Barre latérale : basculer les groupes de fils",
   "a18ad75272919742": "Fils récents : suivant",
   "ce5ca2a15e248983": "Fils récents : précédent",
   "1f7a97cb2d7aeefd": "Navigation : précédent",
@@ -17635,6 +17736,7 @@
   "5e44213d3518a6cd": "bêta groupe fils liés barre latérale machines ajouter à un groupe déplacer vers un groupe organiser par sujet projets forks sous-agents",
   "d15c3375b72fa1de": "Afficher les fils des dossiers sur deux lignes : le titre, puis les éléments que vous placez sur la carte de fil de la barre latérale dans Apparence.",
   "6601877529f4e924": "Lignes de dossier sur deux lignes",
+  "c946d7ba5bc565f1": "Ouvrez un fil ou un groupe de fils dans sa propre fenêtre, depuis le menu de son titre ou par un clic droit.",
   "ce10c93218c1a0df": "Teinte un groupe de fils et ses fils avec la couleur de l'icône du groupe.",
   "76d55f86413808ad": "Fond à la couleur du groupe",
   "0fe6e693462795bc": "beta groupe fils teinte couleur fond surlignage barre latérale tint colour background",
@@ -19254,6 +19356,7 @@
   "e339939e626a458a": "Confirmation de la suppression",
   "37332cedde655a07": "Raccourci Quitter",
   "80689a0dc7d82e6c": "Instructions pour le titre des fils",
+  "44a14be62f4bc904": "Thread grouping instructions",
   "3536e53c8aeccfaa": "Restaurer les paramètres par défaut ?",
   "921adb918d97c345": ["Seront réinitialisés : ", ["settings"], "."],
   "ca14743711c0ef6a": "Impossible de restaurer les paramètres du thème",
@@ -20819,6 +20922,9 @@
   "fa7d4ad3c25e571f": "Choisissez ce qu’affiche la carte des détails du fil. Sur la carte, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer.",
   "924e03e2b25540c1": "Réinitialiser les détails du fil à la valeur par défaut",
   "6376ba05eace0f70": ["Détails du fil : ", ["enabled"], " sur ", ["total"], " activés"],
+  "6a54f1d1200038c2": "Automatically places new ungrouped threads into an existing thread group during initial title generation.",
+  "ce4a5605c3c6f074": "Reset thread grouping instructions to default",
+  "e9cb3713e2f73c66": "Group deploy and infra threads into \"Ops\". Leave one-off questions ungrouped.",
   "101fae6e491fcc9e": "Ajouté au prompt pour les titres de fil nouveaux ou régénérés.",
   "c8d5543577ecec87": "Réinitialiser les instructions de titre des fils à la valeur par défaut",
   "4a1a459e284d0d3e": "Limiter les titres à quelques mots. Commencer par le sujet principal.",
@@ -21415,6 +21521,7 @@
   "d5a157cc8a5c372f": "confirmation app de bureau quitter direct maintenir double clic appuyer deux fois",
   "2446344cc0192553": "titres de fils générés gestion de versions contenu fournisseur par défaut",
   "d503b7b5c884e329": "titres de fils générés prompt style personnalisé nommage renommer régénérer",
+  "a0f1871ce619b99e": "auto group thread groups classify organize host repo project instructions",
   "4a586e2689f2d497": "à propos rechercher des mises à jour télécharger installer mettre à niveau version",
   "44d8a71d6a8af6ff": "canal de publication stable latest nightly préversion",
   "57e546f4a6e5972e": "Commande t3",
@@ -21628,13 +21735,28 @@
   "4845d80ee1fe19a3": "Jusqu’à résolution",
   "8ecce321b138f497": "Pendant 1 heure",
   "ade891d044b9530c": "Jusqu’à demain",
+  "12f29c4337365582": "Ouvrir la fenêtre",
+  "2f853f8d46b7287a": "Show window",
+  "ec4f6e28432c3506": "Reporter jusqu’à",
+  "e723dea9d132c20c": "Return group here",
+  "a24cc16325f1a942": "Return all groups in window",
+  "a62f0409765e0636": "Return thread here",
+  "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Fenêtre reportée",
+  "a8e4cca7341ff5dd": ["Reporter la fenêtre ", ["name"]],
+  "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Reporter la fenêtre ", ["title"]],
+  "460decc98cf1e623": "Return thread to main window",
+  "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", a besoin de vous",
   "47b0ec14afc8d78e": ", en échec",
   "d65c42826207b5ea": ", terminé",
   "ed6d7d499e49f776": ", en cours",
   "e2d530b6975f1016": "Ignorer l’avis de mise à jour du fournisseur",
   "3cef7762c22f5fb1": "Ignorer jusqu’au prochain changement de statut du fournisseur",
+  "1cc35894442ab9d2": "Ouvert dans sa propre fenêtre",
   "0d3c18666db35887": ["Actions du groupe ", ["name"]],
+  "696885e9e5e92759": "Revenir à la fenêtre principale",
   "e63f39d2dec63ede": "Désépingler le groupe",
   "9f574222c0dc9b59": "Épingler le groupe",
   "d13b02f1d40e3334": "Rouvrir le groupe",
@@ -21642,7 +21764,15 @@
   "1a6b9a352e22522d": "Réactiver le groupe",
   "4f6d4b853f5e7adc": "Mettre le groupe en veille",
   "67f766e89d72d0c8": "Dissocier les fils",
+  "fd3f23d69c14248f": "Reportés",
+  "946196e49bad6204": "Clos",
+  "0a792febe10b2466": "Tout renvoyer vers la fenêtre principale",
+  "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nouveau fil dans le groupe",
+  "487153d23f9c0188": "Reporter la fenêtre",
+  "14fdf7f8bff6ac85": "Détacher dans une fenêtre",
+  "2cc2fbc252984d91": "Déplacer vers la fenêtre",
+  "b91b15d9e74b590c": "Ajouter à la fenêtre",
   "3054a3b9fe618eeb": ["Dans le groupe ", ["name"]],
   "689aaab6a2ebc383": ["Nouveau fil (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Recherches récentes",
@@ -23130,6 +23260,40 @@
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
   "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "c99634d60f5d40a5": "Actualiser les onglets Firefox",
+  "1f4972e242d19b87": "Porthole n’est pas connecté à Firefox.",
+  "db483b410c47c925": "Onglets Firefox (Porthole)",
+  "954f38877bb06080": "Nouvel onglet Firefox",
+  "22907d4be686e708": "Joindre un onglet Firefox",
+  "ef8bc0ebae9abfa0": "Fermer l’onglet dans Firefox",
+  "e51c968ce22b132a": "Votre onglet Firefox, partagé via Porthole",
+  "3a251b7855e1ebeb": "Firefox",
+  "7583efb23ef3cef4": "Impossible d’ouvrir l’onglet Firefox",
+  "7a96a0d7b8947415": [
+    "Aucune fenêtre Firefox partagée. Exécutez ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "porthole browser share"
+    },
+    " sur",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " pour partager une fenêtre."
+  ],
+  "62d42685dbbcec26": [
+    "Aucune fenêtre Firefox partagée. Exécutez ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "porthole browser share"
+    },
+    " pour partager une fenêtre."
+  ],
   "60b223a4ed49fb07": "La clé de cette machine a changé. Actualisez et comparez à nouveau le code.",
   "93cd1976850fed52": ["Le relais a refusé la demande de la machine (", ["reason"], ")."],
   "2bd26446508bc312": "Cette demande de machine n'existe plus.",
@@ -23268,6 +23432,129 @@
   "3db2fe8775c0c11c": "La session de l’environnement a été révoquée.",
   "dfed99393c514126": "Cette session d’environnement a expiré. Actualisez la page ou appairez cet appareil à nouveau.",
   "e86e515f1ecc08b7": "Cette session d’environnement a été révoquée. Appairez cet appareil à nouveau pour rétablir l’accès.",
+  "e1a3e7cb5336c53c": "aucun projet sur {machine}",
+  "259cb8109f9a3070": "aucun projet",
+  "227fe45659cb1d0e": "projet introuvable",
+  "299c04794c4cb19b": "projet actuel sur {machine}",
+  "2947ad2cbd072936": "projet actuel",
+  "475e1ec687687afd": "checkout actuel",
+  "aed3f7640b68825d": "nouveau worktree depuis origin",
+  "2923148eaec13917": "nouveau worktree",
+  "7eac5306be352c8e": "espace de travail par défaut",
+  "9b467bd44d13511e": "{project}, {workspace}",
+  "dea80d6990801d7f": "{project} sur {machine}",
+  "8fd0667ad2523e8e": "Préréglage « {name} » enregistré",
+  "f688633e4cf9a85c": "Associez {command} dans Réglages → Raccourcis clavier pour le lancer au clavier.",
+  "5f54ee2892de169a": "Préréglages",
+  "0f0e2bff64696c33": "Changer de fil",
+  "20100698b01b7c6f": "Nouveau fil depuis un préréglage...",
+  "48f9604ab2109494": "Nouveau fil depuis {preset}",
+  "86e9f9310b69a834": "Enregistrer le brouillon comme préréglage de nouveau fil…",
+  "89397f708685856b": [
+    "Nouveau fil depuis",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    }
+  ],
+  "5adae54bb9765f99": "N'importe quelle machine",
+  "4fbdeb5dbbbd3eae": "Machine inconnue",
+  "734400c7183cb256": "Rapide",
+  "7fc043db70cdbe3f": "Machine",
+  "6c2573ffb9eade31": "Remplacer",
+  "fe7853688a5fb469": "Enregistrer comme préréglage de nouveau fil",
+  "d8292850c2f5c8fa": "Enregistre le modèle, l'effort, l'espace de travail, le projet et la machine de ce brouillon.",
+  "27463c81cd92b591": "Remplace le préréglage portant ce nom et conserve son raccourci.",
+  "e8637f3a34805c00": "Le projet dans lequel je me trouve",
+  "8c8521143e678114": "dans {count} min",
+  "2c1de0109d86fdbe": "dans {count} h",
+  "7a1b2107cd1ceb79": "{count, plural, one {dans {count} jour} other {dans {count} jours}}",
+  "59fbe86f504b441d": "Jusqu'à {time}",
+  "48f2b852522003f3": "Jusqu'à demain {time}",
+  "5bba8f78a9a9a883": "Jusqu'à {weekday} {time}",
+  "52e09f8fed74d7bd": "Jusqu'au {date}, {time}",
+  "54ccc22be28a985d": "Personnalisé…",
+  "c44c7604788e6bec": "Choisir une heure",
+  "c58dadf2e6aec9e6": "Reporter jusqu'à… {examples}",
+  "d56f66e1a536e3c7": "Cette heure est déjà passée.",
+  "ae501614bf36f681": "Impossible de savoir quand c'est.",
+  "ca1633cd12568c1d": "Essayez {examples}.",
+  "825dae551b4667a3": "Préréglages",
+  "b24d1c564aecea08": "Choisir",
+  "39b4070d872d2028": "Reporter",
+  "0dc81224bed5a64c": "Chargement des fils plus anciens…",
+  "d34dce937c4ba5b9": "Aucun fil correspondant.",
+  "1273165d616173e5": "Aucun fil actif correspondant. Appuyez sur Tab pour inclure les fils clos.",
+  "ea634f411e69995a": "Aucun fil.",
+  "7a57ec1eb414f1e2": "Aucun fil actif. Appuyez sur Tab pour inclure les fils clos.",
+  "3ae565943b297f8e": "Masquer les fils clos",
+  "d884700704b4ecb4": "Afficher les fils clos",
+  "f44512449a0bbe1b": "Rechercher dans tous les fils…",
+  "6fb1fb746ac45b10": "Rechercher dans les fils actifs…",
+  "5cba2c5bf39f6de2": "Tous les fils",
+  "67038496001011d3": "Fils actifs",
+  "b532d93bba542734": "Ancrer le terminal ({shortcut})",
+  "d9ec7f3df82c1fde": "Ancrer le terminal",
+  "6b12e1044f813cb9": "Rendre le terminal flottant ({shortcut})",
+  "d29a074d92a26ec1": "Rendre le terminal flottant",
+  "ddf7271a70b66aca": "Disposition suivante du terminal ({shortcut})",
+  "e8923cd7cdfd288c": "Disposition suivante du terminal",
+  "cecdeda02f4c8670": "{preset} : projet indisponible",
+  "13d235481c90e656": "Son projet a été supprimé. Enregistrez à nouveau le préréglage depuis un brouillon dans le projet voulu.",
+  "5a3f6112a6b5aef0": "{preset} : machine indisponible",
+  "f3da94e9e6b2dac7": "{machine} n'est pas connectée, le préréglage n'a donc pas démarré.",
+  "998c16a37d66ba30": "Sa machine n'est pas connectée, le préréglage n'a donc pas démarré.",
+  "47e14c779f35755b": "Sa machine n'est pas connectée ou ne peut pas démarrer de fils sans projet.",
+  "c28fafc374bbe0aa": "{preset} : modèle indisponible",
+  "d74c21897f89796e": "Cette machine n'a pas de fournisseur {provider} activé, le brouillon garde donc son modèle habituel.",
+  "3dfb6a9306d0d192": "{project} · {shortcut}",
+  "0eb94f0b49ae26e9": "Discrète",
+  "2daf3e43e7276550": "Accent",
+  "658a460f40cb582c": "Texte",
+  "0f93dd4cbda2c8ca": "Définit le cadre du terminal lorsqu'il flotte au-dessus de l'espace de travail.",
+  "621526c5bb271b5f": "Réinitialiser la bordure du terminal flottant",
+  "f1618ca2b0b1c696": "Épaisseur de la bordure du terminal flottant",
+  "68ede355d9680fbb": "{width} px",
+  "51ce83e5eae54b97": "Aucune bordure",
+  "eed2e8a1f908d627": "Couleur de la bordure du terminal flottant",
+  "82815207221368ae": "Accent (par défaut)",
+  "0aaf0c125321ff3a": "Terminal : Basculer flottant",
+  "5573c3bfe28c59fe": "Terminal : Changer de disposition flottante",
+  "a16b9a9a3ef385e8": "Terminal : Basculer ancré",
+  "6a7fb8f2681c016f": "Sélecteur de fils : afficher/masquer",
+  "d8b7df0708a90635": "Zone de saisie : projet",
+  "bc6d7ab64729af1d": "Zone de saisie : basculer le départ depuis origin",
+  "e630bf666b42c1af": "Chat : nouveau depuis un préréglage",
+  "35600c06fffb93cf": "Fil : reporter ou réveiller",
+  "cac5ef8eb9f97bd7": "Fil : reporter d'1 heure",
+  "ed93b62ebc8d2a05": "Fil : reporter de 3 heures",
+  "b2605b38905e80c5": "Fil : reporter jusqu'au soir",
+  "3fe979075e7b9c63": "Fil : reporter à demain",
+  "387583126e74f28a": "Fil : reporter à la semaine prochaine",
+  "5028c2bfaab6bf00": "Préréglage de nouveau fil : {name}",
+  "57b1cbf8354d5396": "Préréglages de nouveau fil",
+  "8aaeb353ded0b596": "Aucun préréglage pour l'instant",
+  "c2b8770cab38a1f7": "Configurez le modèle, l'effort, le projet et l'espace de travail d'un nouveau fil, puis lancez « Enregistrer le brouillon comme préréglage de nouveau fil… » depuis la palette de commandes.",
+  "7ab0de15c28d05aa": "Machine du préréglage {name}",
+  "0fcd91cf06fe35bd": "Supprimer le préréglage {name}",
+  "95b734ebe189098b": "Renommer le préréglage {name}",
+  "488d1f917f6333fa": "Supprimer le préréglage",
+  "2500528c1622fb98": "Bordure du terminal flottant",
+  "ef62cd736a72a011": "popover contour cadre bord épaisseur couleur outline frame color",
+  "7342bfc328008926": "En cours",
+  "2cd3034bf2e89e64": "Crée les nouveaux worktrees de ce projet avec jj workspace add, pour qu’ils apparaissent dans jj comme dans git. Nécessite un dépôt jj colocalisé et jj 0.46 ou plus récent.",
+  "c0eee7d27775674e": "Crée les nouveaux worktrees avec jj workspace add, pour qu’ils apparaissent dans jj comme dans git. Nécessite un dépôt jj colocalisé et jj 0.46 ou plus récent. Les projets peuvent le remplacer.",
+  "4ee09bce54c4c0cd": "Réinitialiser les workspaces Jujutsu à la valeur par défaut",
+  "69d753ef0cb1ae43": "Désactiver les workspaces Jujutsu",
+  "e051f31c54f3073a": "Créer les nouveaux worktrees comme workspaces Jujutsu",
+  "e3ae45753028889c": "Workspaces Jujutsu",
+  "f7589faf52b9f5e5": "jj jujutsu workspace colocalisé colocate worktree vcs",
   "34bb5bc6948a02bf": [
     "Impossible de charger l’activité de la ",
     [
@@ -23463,15 +23750,31 @@
   "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
   "7fb949a3145125c8": "Association…",
   "d1f5354a78226035": "Ce fil est dans sa propre fenêtre",
+  "5402e07b7c8c30ac": "Revenir à la fenêtre du groupe",
   "8f854df0cff4fba4": "Ramener ici",
+  "a8b65c9e8f9515b3": [
+    "Ce brouillon est dans la fenêtre reportée ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "b13e9cb647d5fb6a": [
+    "Ce brouillon est ouvert dans la fenêtre ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "42b160509203f90d": "Afficher la fenêtre",
+  "db5ca4f8bad18fad": "La fenêtre de ce fil est reportée",
   "4e4aef4304d3d46b": "Revenir à la fenêtre principale",
   "fdce7a834dd0dc4e": "Détacher dans une fenêtre",
   "1fc9a5b50f2757e7": "Impossible d’ouvrir la fenêtre du fil",
+  "f97598ee6cb341e6": "Impossible d’ouvrir la fenêtre du groupe",
   "9bcd5d376f71671d": "Cet onglet de navigateur se trouve dans la fenêtre principale",
   "8d5cae422ef84b98": "Revenir à la fenêtre principale pour voir le navigateur",
   "33f48a29f21532b7": "Fil : détacher dans une fenêtre",
-  "4d8fc9313e363b2d": "Ouvrez un fil dans sa propre fenêtre, depuis le menu de son titre ou par un clic droit.",
   "d5955ff43dc976f4": "Fenêtres de fil détachées",
   "0419a86dcbff1088": "beta popout détacher flottante indépendante fil fenêtre",
   "1157f537c401b4c1": "Afficher les sous-agents",

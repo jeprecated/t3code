@@ -1,17 +1,22 @@
 import { createContext, use, useEffect, useRef, type RefObject } from "react";
 
+import { useOwnerWindow } from "~/lib/ownerWindow";
+
 type PopupActionsRef = RefObject<{ close: () => void } | null>;
 
 // One entry per mounted popup; a submenu's popup shares its root menu's actions.
-const openPopups = new Set<{ actionsRef: PopupActionsRef }>();
+const openPopups = new Set<{ actionsRef: PopupActionsRef; ownerWindow: Window }>();
 const PopupActionsContext = createContext<PopupActionsRef | null>(null);
 
 /**
  * Popups sit above dialogs so they can open inside one. A dialog opened from the keyboard gets no
- * outside press to dismiss popups opened before it, so it closes them here.
+ * outside press to dismiss popups opened before it, so it closes them here (scoped to `view` when provided).
  */
-export function closeOpenPopups(): void {
-  for (const { actionsRef } of Array.from(openPopups)) actionsRef.current?.close();
+export function closeOpenPopups(view?: Window): void {
+  for (const entry of Array.from(openPopups)) {
+    if (view !== undefined && entry.ownerWindow !== view) continue;
+    entry.actionsRef.current?.close();
+  }
 }
 
 /** Gives a popup root the actions ref its popup registers with while open. */
@@ -27,14 +32,15 @@ export const PopupActionsProvider = PopupActionsContext;
 /** Rendered inside a popup's portal, so it is mounted exactly while the popup is open. */
 export function OpenPopupRegistration(): null {
   const actionsRef = use(PopupActionsContext);
+  const ownerWindow = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks this popup in the module-level set while it is mounted
   useEffect(() => {
     if (!actionsRef) return;
-    const entry = { actionsRef };
+    const entry = { actionsRef, ownerWindow };
     openPopups.add(entry);
     return () => {
       openPopups.delete(entry);
     };
-  }, [actionsRef]);
+  }, [actionsRef, ownerWindow]);
   return null;
 }

@@ -19,6 +19,7 @@ import { readEnvironmentThreadGroupsEnabled, readThreadShells } from "../state/e
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { textDirection } from "../textDirection";
+import { returnGroupFromPopout } from "../threadPopoutActions";
 import { Button } from "./ui/button";
 import { DialogWindow } from "./DialogWindow";
 import {
@@ -174,6 +175,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
         : readThreadShells().filter((thread) => thread.group?.id === request.group.id);
     const failed = await setGroups(targets.map((thread) => ({ thread, group: target })));
     if (failed.length === 0) {
+      if (request.kind === "dissolve") returnGroupFromPopout(request.group.id);
       close();
       return;
     }

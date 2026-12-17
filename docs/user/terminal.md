@@ -25,6 +25,29 @@ Pages that aren't `http` or `https`, such as local files, open in the host's def
 
 A `BROWSER` you set is kept, even an empty one. You can set it in your shell profile, in the environment that launches T3 Code, or in a provider instance's environment. If a provider instance removes `BROWSER`, it stays removed. Not available on Windows or macOS, or when the T3 Code data folder path has spaces or quotes. There, commands open pages as before.
 
+## Floating terminal
+
+The terminal normally docks below the chat and takes space from it. You can
+instead pop it over the workspace when you need it and hide it again when you
+are done. The same shells, scrollback, splits and tabs move with it.
+
+| Action                                              | Default shortcut  | Command                        |
+| --------------------------------------------------- | ----------------- | ------------------------------ |
+| Show or hide the terminal where it last was         | `mod+j`           | `terminal.toggle`              |
+| Show the terminal floating, or hide it if it is     | `mod+alt+j`       | `terminal.toggleFloating`      |
+| Move to the next place                              | `mod+alt+k`       | `terminal.cycleFloatingLayout` |
+| Switch between the dock and the last floating place | `mod+alt+shift+j` | `terminal.toggleDocked`        |
+
+The places cycle through the dock, centered, enlarged, right half and bottom
+right. The terminal button in the top bar always shows the terminal in the dock,
+or hides it if it is already docked. The place you last used applies to every
+thread on this device. When the workspace is narrow the floating terminal fills
+it.
+
+Set the width and color of the floating terminal's border under
+**Settings → Appearance**. Change the shortcuts in **Settings → Keybindings**;
+see [Keybindings](keybindings.md).
+
 ## Scrollback and navigation
 
 Each terminal retains up to **5,000 lines** and **8 MiB** of scrollback on the server.
