@@ -151,6 +151,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readThreadOwnerGroup,
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
@@ -4146,7 +4147,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           if (
                             routeTarget?.kind === "server" &&
                             !findSingleThreadPopout(routeTarget.threadRef) &&
-                            readThreadShell(routeTarget.threadRef)?.group?.id === groupId
+                            readThreadOwnerGroup(routeTarget.threadRef)?.id === groupId
                           ) {
                             return {
                               kind: "server" as const,

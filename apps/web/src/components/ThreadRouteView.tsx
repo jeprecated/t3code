@@ -21,7 +21,11 @@ import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useDraftPopout, useGroupPopout, useThreadPopout } from "../threadPopoutStore";
-import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
+import {
+  useAnyEnvironmentHiding,
+  useQuietThreadShell,
+  useThreadOwnerGroup,
+} from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentShellStatus } from "../state/shell";
@@ -106,19 +110,6 @@ export function ThreadRouteView({
         scopeThreadRef(draftSession.environmentId, draftSession.threadId))
       : draftRedirect;
   const canonicalThreadRef = serverThreadRef ?? draftThreadRef;
-  const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
-  const ownedGroupId =
-    serverThreadShell?.group?.id ??
-    draftSession?.group?.id ??
-    draftRedirectShell?.group?.id ??
-    null;
-  const groupPopout = useGroupPopout(ownedGroupId);
-  // One view per thread, and every thread of a popped-out group stays owned by its group window so
-  // switching threads inside that window never flips or reloads the main window.
-  const poppedOut = useThreadPopout(canonicalThreadRef) !== undefined || groupPopout !== undefined;
-  const draftPoppedOut =
-    useDraftPopout(draftId) !== undefined ||
-    (draftSession?.group?.id != null && groupPopout !== undefined);
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
@@ -165,9 +156,26 @@ export function ThreadRouteView({
     unlistedThreadRef === null || unlistedThread === null
       ? null
       : visibilityParentKey(unlistedThreadRef.environmentId, unlistedThread);
-  const unlistedParentShell = useQuietThreadShell(
-    unlistedParentKey === null ? null : parseThreadKey(unlistedParentKey),
-  );
+  const unlistedParentRef = unlistedParentKey === null ? null : parseThreadKey(unlistedParentKey);
+  const unlistedParentShell = useQuietThreadShell(unlistedParentRef);
+  const serverOwnerGroup = useThreadOwnerGroup(serverThreadRef);
+  const unlistedParentOwnerGroup = useThreadOwnerGroup(unlistedParentRef);
+  const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
+  const draftRedirectOwnerGroup = useThreadOwnerGroup(draftRedirect ?? null);
+  const ownedGroup =
+    serverOwnerGroup ??
+    unlistedThread?.group ??
+    unlistedParentOwnerGroup ??
+    draftSession?.group ??
+    draftRedirectOwnerGroup ??
+    null;
+  const groupPopout = useGroupPopout(ownedGroup?.id ?? null);
+  // One view per thread, and every thread of a popped-out group stays owned by its group window so
+  // switching threads inside that window never flips or reloads the main window.
+  const poppedOut = useThreadPopout(canonicalThreadRef) !== undefined || groupPopout !== undefined;
+  const draftPoppedOut =
+    useDraftPopout(draftId) !== undefined ||
+    (draftSession?.group?.id != null && groupPopout !== undefined);
   const hidingAnywhere = useAnyEnvironmentHiding();
   const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
   // Cached detail can predate a tag or an archive, so while hiding an off-shell thread opens only
@@ -248,7 +256,7 @@ export function ThreadRouteView({
         />
       );
     } else if (draftRedirect && poppedOut) {
-      view = <PoppedOutThreadState threadRef={draftRedirect} />;
+      view = <PoppedOutThreadState threadRef={draftRedirect} ownerGroup={ownedGroup} />;
       redirect = (
         <Navigate
           to="/$environmentId/$threadId"
@@ -286,7 +294,7 @@ export function ThreadRouteView({
     // Before the shell bootstraps, a listed visible thread can still look off-shell.
     if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
   } else if (poppedOut) {
-    view = <PoppedOutThreadState threadRef={target.threadRef} />;
+    view = <PoppedOutThreadState threadRef={target.threadRef} ownerGroup={ownedGroup} />;
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (
       <ChatView

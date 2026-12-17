@@ -32,7 +32,7 @@ import {
   revealThreadPopout,
   showThreadPopoutCitation,
 } from "../threadPopoutStore";
-import { readThreadShell } from "~/state/entities";
+import { readThreadOwnerGroup } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
 import { randomUUID } from "./utils";
 
@@ -122,7 +122,7 @@ export function useSideChatParentId(ref: ScopedThreadRef | null): ThreadId | nul
  */
 function isParentOwnedByPopout(parentRef: ScopedThreadRef): boolean {
   if (isThreadPoppedOut(parentRef)) return true;
-  const parentGroupId = readThreadShell(parentRef)?.group?.id;
+  const parentGroupId = readThreadOwnerGroup(parentRef)?.id;
   return parentGroupId !== undefined && isGroupPoppedOut(parentGroupId);
 }
 
@@ -166,7 +166,7 @@ export function openAssistantCitation(
   parentThreadId: ThreadId | null,
 ) {
   const threadRef = scopeThreadRef(citation.environmentId, citation.threadId);
-  const groupId = parentThreadId === null ? readThreadShell(threadRef)?.group?.id : undefined;
+  const groupId = readThreadOwnerGroup(threadRef)?.id;
   if (
     revealThreadPopout(threadRef) ||
     (groupId !== undefined && revealGroupPopout(groupId, { kind: "server", threadRef }))

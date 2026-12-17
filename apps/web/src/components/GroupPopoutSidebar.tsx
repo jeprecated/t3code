@@ -102,9 +102,12 @@ import {
   registerCommands,
 } from "../shortcuts/dispatcher";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import {
   readEnvironmentThreadGroupsEnabled,
+  readThreadOwnerGroup,
   readThreadShell,
+  readThreadShells,
   useDelegatedUnderParent,
 } from "../state/entities";
 import { useConnectedEnvironmentIds, useEnvironmentMachines } from "../state/environments";
@@ -696,6 +699,7 @@ export function GroupPopoutSidebar(props: {
   readonly members: readonly EnvironmentThreadShell[];
   readonly availableGroups: readonly AvailablePopoutGroup[];
   readonly activeTarget: GroupPopoutTarget | null;
+  readonly activeRowThreadKey?: string | null | undefined;
   readonly groupByGroups: boolean;
   readonly onToggleGroupByGroups: () => void;
   readonly onSelectTarget: (target: GroupPopoutTarget) => void;
@@ -709,6 +713,7 @@ export function GroupPopoutSidebar(props: {
     members,
     availableGroups,
     activeTarget,
+    activeRowThreadKey: activeRowThreadKeyProp,
     groupByGroups,
     onToggleGroupByGroups,
     onSelectTarget,
@@ -826,6 +831,7 @@ export function GroupPopoutSidebar(props: {
 
   const activeThreadKey =
     activeTarget?.kind === "server" ? scopedThreadKey(activeTarget.threadRef) : null;
+  const highlightedThreadKey = activeRowThreadKeyProp ?? activeThreadKey;
   const activeDraftId = activeTarget?.kind === "draft" ? activeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
   const ownedGroupIdSet = new Set(groups.map((entry) => entry.id));
@@ -870,8 +876,8 @@ export function GroupPopoutSidebar(props: {
     workingShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
-    workingRouteThreadKey: activeThreadKey,
-    parkedRouteThreadKey: activeThreadKey,
+    workingRouteThreadKey: highlightedThreadKey,
+    parkedRouteThreadKey: highlightedThreadKey,
     settledLimit: settledThreads.length,
     ignoreGroups: !showGroupedSections,
     isListedSettled: () => true,
@@ -1225,7 +1231,7 @@ export function GroupPopoutSidebar(props: {
       const visibleRows = [...section.pinnedThreads, ...section.activeThreads];
       pushThreads(
         collapsed
-          ? visibleRows.filter((thread) => threadShellKey(thread) === activeThreadKey)
+          ? visibleRows.filter((thread) => threadShellKey(thread) === highlightedThreadKey)
           : visibleRows,
       );
     }
@@ -1234,7 +1240,7 @@ export function GroupPopoutSidebar(props: {
   pushThreads(shelves.renderedSettledThreads);
 
   const activeRowKey =
-    activeDraftId !== null ? `draft:${activeDraftId}` : (activeThreadKey ?? null);
+    activeDraftId !== null ? `draft:${activeDraftId}` : (highlightedThreadKey ?? null);
   const [routeReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
     pendingKey: null,
@@ -1263,7 +1269,8 @@ export function GroupPopoutSidebar(props: {
 
   const revealShelfForTarget = useStableCallback((target: GroupPopoutTarget) => {
     if (target.kind !== "server") return;
-    const targetKey = scopedThreadKey(target.threadRef);
+    const ancestorRef = resolveListedAncestorThreadRef(target.threadRef, readThreadShells());
+    const targetKey = scopedThreadKey(ancestorRef);
     if (
       !showGroupedSections &&
       fullPartition.workingThreads.some((t) => threadShellKey(t) === targetKey)
@@ -1282,12 +1289,14 @@ export function GroupPopoutSidebar(props: {
       if (target.kind === "server") {
         const shell = readThreadShell(target.threadRef);
         if (
-          shell === null ||
-          shell.archivedAt !== null ||
-          shell.deletedAt != null ||
           hiddenKeys.has(threadKey(target.threadRef)) ||
-          !ownedGroupIdSet.has(shell.group?.id ?? "")
+          shell?.archivedAt != null ||
+          shell?.deletedAt != null
         ) {
+          return null;
+        }
+        const ownerGroup = readThreadOwnerGroup(target.threadRef);
+        if (ownerGroup === null || !ownedGroupIdSet.has(ownerGroup.id)) {
           return null;
         }
         return target;
@@ -1899,8 +1908,8 @@ export function GroupPopoutSidebar(props: {
             : null
         }
         wokeAt={threadWokeAt(thread, { now: preciseNow })}
-        isActive={activeThreadKey === threadKey}
-        revealRef={activeThreadKey === threadKey ? revealActiveRow : undefined}
+        isActive={highlightedThreadKey === threadKey}
+        revealRef={highlightedThreadKey === threadKey ? revealActiveRow : undefined}
         isRouteThread={activeThreadKey === threadKey}
         readOpensPullRequestsInRightPanel={NEVER_OPEN_PR_IN_RIGHT_PANEL}
         jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
@@ -2232,11 +2241,11 @@ export function GroupPopoutSidebar(props: {
                 const collapsed = collapsedGroupIds.has(group.id);
                 const visibleRows = [...pinnedThreads, ...activeThreads];
                 const displayedRows = collapsed
-                  ? visibleRows.filter((thread) => threadShellKey(thread) === activeThreadKey)
+                  ? visibleRows.filter((thread) => threadShellKey(thread) === highlightedThreadKey)
                   : visibleRows;
                 const hasActiveThread =
-                  activeThreadKey !== null &&
-                  groupMembers.some((member) => threadShellKey(member) === activeThreadKey);
+                  highlightedThreadKey !== null &&
+                  groupMembers.some((member) => threadShellKey(member) === highlightedThreadKey);
                 const tint = groupTintEnabled ? groupIconColor(group.icon) : undefined;
                 return (
                   <div key={group.id} className="contents">

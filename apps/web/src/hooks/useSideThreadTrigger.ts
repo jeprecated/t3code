@@ -6,6 +6,7 @@ import { useGT } from "gt-react";
 import { createContext, use, type KeyboardEvent, type MouseEvent } from "react";
 
 import { contextMenuSourceOf } from "../contextMenuSource";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { isMacPlatform } from "../lib/utils";
 import { readLocalApi } from "../localApi";
 
@@ -24,8 +25,10 @@ export const SideThreadsOpenContext = createContext(true);
 export function useSideThreadTrigger() {
   const gt = useGT();
   const canOpen = use(SideThreadsOpenContext);
+  const ownerWindow = useOwnerWindow();
   return (open: (intent: SideThreadOpenIntent) => void, options?: { readonly panel?: boolean }) => {
     if (!canOpen) return {};
+    const panelAllowed = options?.panel !== false && ownerWindow === window;
     const mac = isMacPlatform(navigator.platform);
     return {
       onClick: (event: MouseEvent) => open(sideThreadOpenIntentOf(event, mac)),
@@ -49,9 +52,7 @@ export function useSideThreadTrigger() {
         event.preventDefault();
         event.stopPropagation();
         const items = [
-          ...(options?.panel === false
-            ? []
-            : ([{ id: "panel", label: gt`Open in side panel` }] as const)),
+          ...(panelAllowed ? ([{ id: "panel", label: gt`Open in side panel` }] as const) : []),
           { id: "main", label: gt`Open in main view` },
         ] as const;
         void api.contextMenu

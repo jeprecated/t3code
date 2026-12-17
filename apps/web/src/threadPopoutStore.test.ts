@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { shallow } from "zustand/shallow";
 
 import { DraftId } from "./composerDraftStore";
+import { resolveThreadOwnerGroup, type ThreadOwnerLineage } from "./state/entities";
 import { selectGroupPopoutDraftIds } from "./threadPopoutActions";
 import {
   activePopoutThreadKey,
@@ -459,5 +460,131 @@ describe("threadPopoutStore group ownership", () => {
     allowDeferred.resolve();
     expect(await restorePromise).toBe("cancelled");
     expect(readPersistedPopouts()).toHaveLength(1);
+  });
+
+  it("resolves owning thread group across listed, nested, shell-less, side-chat, and delegated ancestors", () => {
+    const parentRef = scopeThreadRef(envId, ThreadId.make("parent-1"));
+    const childRef = scopeThreadRef(envId, ThreadId.make("subagent-1"));
+    const grandChildRef = scopeThreadRef(envId, ThreadId.make("subagent-2"));
+    const omittedChildRef = scopeThreadRef(envId, ThreadId.make("subagent-idle"));
+    const sideChatRef = scopeThreadRef(envId, ThreadId.make("sidechat-1"));
+    const remoteEnvId = EnvironmentId.make("env-remote");
+    const delegatedRef = scopeThreadRef(remoteEnvId, ThreadId.make("remote-task-1"));
+    const cycleA = scopeThreadRef(envId, ThreadId.make("cycle-a"));
+    const cycleB = scopeThreadRef(envId, ThreadId.make("cycle-b"));
+
+    const shells = new Map<string, ThreadOwnerLineage>([
+      [
+        scopedThreadKey(parentRef),
+        {
+          environmentId: envId,
+          group: groupOne,
+          lineage: { parentThreadId: null, relationshipToParent: null, sideChat: false },
+          archivedAt: null,
+        },
+      ],
+      [
+        scopedThreadKey(childRef),
+        {
+          environmentId: envId,
+          group: null,
+          lineage: {
+            parentThreadId: parentRef.threadId,
+            relationshipToParent: "subagent",
+            sideChat: false,
+          },
+          archivedAt: null,
+        },
+      ],
+      [
+        scopedThreadKey(grandChildRef),
+        {
+          environmentId: envId,
+          group: null,
+          lineage: {
+            parentThreadId: childRef.threadId,
+            relationshipToParent: "subagent",
+            sideChat: false,
+          },
+          archivedAt: null,
+        },
+      ],
+      [
+        scopedThreadKey(sideChatRef),
+        {
+          environmentId: envId,
+          group: null,
+          lineage: {
+            parentThreadId: childRef.threadId,
+            relationshipToParent: null,
+            sideChat: true,
+          },
+          archivedAt: null,
+        },
+      ],
+      [
+        scopedThreadKey(delegatedRef),
+        {
+          environmentId: remoteEnvId,
+          group: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, sideChat: false },
+          delegatedFrom: parentRef,
+          archivedAt: null,
+        },
+      ],
+      [
+        scopedThreadKey(cycleA),
+        {
+          environmentId: envId,
+          group: null,
+          lineage: {
+            parentThreadId: cycleB.threadId,
+            relationshipToParent: "subagent",
+            sideChat: false,
+          },
+          archivedAt: null,
+        },
+      ],
+      [
+        scopedThreadKey(cycleB),
+        {
+          environmentId: envId,
+          group: null,
+          lineage: {
+            parentThreadId: cycleA.threadId,
+            relationshipToParent: "subagent",
+            sideChat: false,
+          },
+          archivedAt: null,
+        },
+      ],
+    ]);
+
+    const fallbackDetails = new Map<string, ThreadOwnerLineage>([
+      [
+        scopedThreadKey(omittedChildRef),
+        {
+          environmentId: envId,
+          group: null,
+          lineage: {
+            parentThreadId: parentRef.threadId,
+            relationshipToParent: "subagent",
+            sideChat: false,
+          },
+        },
+      ],
+    ]);
+
+    const readShell = (target: typeof parentRef) => shells.get(scopedThreadKey(target)) ?? null;
+    const readFallback = (target: typeof parentRef) =>
+      fallbackDetails.get(scopedThreadKey(target)) ?? null;
+
+    expect(resolveThreadOwnerGroup(parentRef, readShell, readFallback)).toEqual(groupOne);
+    expect(resolveThreadOwnerGroup(childRef, readShell, readFallback)).toEqual(groupOne);
+    expect(resolveThreadOwnerGroup(grandChildRef, readShell, readFallback)).toEqual(groupOne);
+    expect(resolveThreadOwnerGroup(omittedChildRef, readShell, readFallback)).toEqual(groupOne);
+    expect(resolveThreadOwnerGroup(sideChatRef, readShell, readFallback)).toEqual(groupOne);
+    expect(resolveThreadOwnerGroup(delegatedRef, readShell, readFallback)).toEqual(groupOne);
+    expect(resolveThreadOwnerGroup(cycleA, readShell, readFallback)).toBeNull();
   });
 });

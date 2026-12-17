@@ -7,8 +7,10 @@ import {
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 import {
   AuthPreviewOperateScope,
+  isListedThreadLineage,
   type EnvironmentId,
   type KeybindingCommand,
   type ScopedThreadRef,
@@ -73,11 +75,14 @@ import {
   runMainWindowCommand,
 } from "../shortcuts/dispatcher";
 import {
+  isThreadKnownRelatedTo,
+  readThreadOwnerGroup,
   readThreadShell,
   useAnyEnvironmentHiding,
   useDelegatedUnderParent,
   useQuietThreadShell,
   useQuietThreadShells,
+  useThreadOwnerGroup,
 } from "../state/entities";
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { environmentUnreachableAtom } from "../state/presentation";
@@ -259,18 +264,27 @@ export function createPopoutRouter(
           revealThreadPopout(single.threadRef);
           return Promise.resolve();
         }
-        const shellGroupId =
-          readThreadShell(threadRef)?.group?.id ??
+        const ownerGroupId =
+          readThreadOwnerGroup(threadRef)?.id ??
           useComposerDraftStore.getState().getDraftThreadByRef(threadRef)?.group?.id ??
           null;
-        if (ownerPopout !== undefined && shellGroupId !== null && ownsGroup(shellGroupId)) {
+        if (ownerPopout !== undefined && ownerGroupId !== null && ownsGroup(ownerGroupId)) {
           setGroupPopoutTarget(ownerPopout.key, { kind: "server", threadRef });
           return Promise.resolve();
         }
         if (
-          shellGroupId !== null &&
-          revealGroupPopout(shellGroupId, { kind: "server", threadRef })
+          ownerGroupId !== null &&
+          revealGroupPopout(ownerGroupId, { kind: "server", threadRef })
         ) {
+          return Promise.resolve();
+        }
+        if (
+          ownerPopout !== undefined &&
+          ownerGroupId === null &&
+          ownerPopout.activeTarget !== null &&
+          isThreadKnownRelatedTo(ownerPopout.activeTarget.threadRef, threadRef)
+        ) {
+          setGroupPopoutTarget(ownerPopout.key, { kind: "server", threadRef });
           return Promise.resolve();
         }
       }
@@ -808,6 +822,24 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
     serverThreadRef !== null && serverThreadShell === null ? serverThreadRef.threadId : null,
   );
   const unlistedThread = Option.getOrNull(Option.map(unlistedDetail.data, (p) => p.thread));
+  const serverOwnerGroup = useThreadOwnerGroup(serverThreadRef);
+  const unlistedParentRef =
+    serverThreadRef !== null &&
+    serverThreadShell === null &&
+    unlistedThread !== null &&
+    !isListedThreadLineage(unlistedThread.lineage) &&
+    unlistedThread.lineage.parentThreadId !== null
+      ? scopeThreadRef(serverThreadRef.environmentId, unlistedThread.lineage.parentThreadId)
+      : null;
+  const unlistedParentOwnerGroup = useThreadOwnerGroup(unlistedParentRef);
+  const resolvedServerOwnerGroup =
+    serverOwnerGroup ?? unlistedThread?.group ?? unlistedParentOwnerGroup;
+  const activeRowThreadKey =
+    serverThreadRef === null
+      ? null
+      : scopedThreadKey(
+          resolveListedAncestorThreadRef(unlistedParentRef ?? serverThreadRef, allShells),
+        );
 
   // Preserve ChatView instance across draft -> server promotion, mirroring ThreadRouteView.
   const [handoffKey, setHandoffKey] = useState<{ threadKey: string; key: string } | null>(null);
@@ -846,8 +878,8 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
       (serverThreadShell !== null &&
         (serverThreadShell.archivedAt !== null ||
           serverThreadShell.deletedAt != null ||
-          !ownedGroupIdSet.has(serverThreadShell.group?.id ?? ""))) ||
-      (unlistedThread !== null && !ownedGroupIdSet.has(unlistedThread.group?.id ?? "")));
+          !ownedGroupIdSet.has(resolvedServerOwnerGroup?.id ?? ""))) ||
+      (unlistedThread !== null && !ownedGroupIdSet.has(resolvedServerOwnerGroup?.id ?? "")));
   const activeDraftHidden =
     draftSession !== null &&
     (hiddenKeys.has(threadKey(scopeThreadRef(draftSession.environmentId, draftSession.threadId))) ||
@@ -1130,6 +1162,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
             members={members}
             availableGroups={availableGroups}
             activeTarget={activeTarget}
+            activeRowThreadKey={activeRowThreadKey}
             groupByGroups={groupByGroups}
             onToggleGroupByGroups={() => setGroupPopoutGrouped(popoutKey, !groupByGroups)}
             onSelectTarget={(target) => setGroupPopoutTarget(popoutKey, target)}
@@ -1383,12 +1416,13 @@ function PopoutWindowRestorer() {
       }
       if (initialTarget === null && savedActiveRef !== null && !savedActiveEnvUnreachable) {
         const savedShell = readThreadShell(savedActiveRef);
+        const savedOwnerGroup = readThreadOwnerGroup(savedActiveRef);
         const savedLiveInGroup =
           savedShell !== null &&
           savedShell.archivedAt === null &&
           savedShell.deletedAt == null &&
           !hiddenKeys.has(threadKey(savedActiveRef)) &&
-          restoredGroupIdSet.has(savedShell.group?.id ?? "");
+          restoredGroupIdSet.has(savedOwnerGroup?.id ?? "");
         const savedOmittedOrPending =
           savedShell === null && !hiddenKeys.has(threadKey(savedActiveRef));
         if (savedLiveInGroup || savedOmittedOrPending) {
@@ -1475,15 +1509,19 @@ export function ThreadPopoutHost() {
 export function PoppedOutThreadState({
   threadRef,
   localToGroup = false,
+  ownerGroup: ownerGroupOverride,
 }: {
   readonly threadRef: ScopedThreadRef;
   /** Inside a group pop-out, bringing a standalone thread back returns it to the group window. */
   readonly localToGroup?: boolean;
+  /** Optional resolved owner group (e.g. from an off-shell thread's loaded parent in ThreadRouteView). */
+  readonly ownerGroup?: ThreadGroup | null | undefined;
 }) {
   const singlePopout = useSingleThreadPopout(threadRef);
   const activePopout = useThreadPopout(threadRef);
-  const shell = useQuietThreadShell(threadRef);
-  const groupPopoutByGroupId = useGroupPopout(shell?.group?.id ?? null);
+  const resolvedOwnerGroup = useThreadOwnerGroup(threadRef);
+  const ownerGroup = ownerGroupOverride ?? resolvedOwnerGroup;
+  const groupPopoutByGroupId = useGroupPopout(ownerGroup?.id ?? null);
   const groupPopout =
     singlePopout !== undefined
       ? undefined
@@ -1492,8 +1530,8 @@ export function PoppedOutThreadState({
         : groupPopoutByGroupId;
   if (!localToGroup && groupPopout !== undefined) {
     const matchedGroup =
-      shell?.group ?? (groupPopout.groups.length === 1 ? groupPopout.groups[0]! : null);
-    const groupName = shell?.group?.name ?? formatGroupPopoutLabel(groupPopout.groups);
+      ownerGroup ?? (groupPopout.groups.length === 1 ? groupPopout.groups[0]! : null);
+    const groupName = ownerGroup?.name ?? formatGroupPopoutLabel(groupPopout.groups);
     return (
       <Empty className="flex-1">
         <EmptyHeader>

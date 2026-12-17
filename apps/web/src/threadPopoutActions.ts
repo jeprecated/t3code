@@ -24,7 +24,7 @@ import {
   readDelegatedUnderParent,
   readEnvironmentThreadGroupsEnabled,
   readProject,
-  readThreadShell,
+  readThreadOwnerGroup,
   readThreadShells,
 } from "./state/entities";
 import { readEnvironmentScope } from "./state/session";
@@ -240,9 +240,9 @@ function targetBelongsToGroup(target: GroupPopoutTarget | null, groupId: string)
     const session = store.getDraftSession(target.draftId);
     if (session) return session.group?.id === groupId;
     const redirect = store.getPromotedDraftRedirect(target.draftId);
-    if (redirect) return readThreadShell(redirect)?.group?.id === groupId;
+    if (redirect) return readThreadOwnerGroup(redirect)?.id === groupId;
   }
-  return readThreadShell(target.threadRef)?.group?.id === groupId;
+  return readThreadOwnerGroup(target.threadRef)?.id === groupId;
 }
 
 function pickReplacementTargetForGroups(
@@ -370,7 +370,7 @@ export function releaseThreadForMainWindow(threadRef: ScopedThreadRef): void {
     .getState()
     .popouts.filter((popout) => popout.kind === "group" && activePopoutThreadKey(popout) === key);
   if (groupPopouts.length === 0) return;
-  const preferredGroupId = readThreadShell(threadRef)?.group?.id;
+  const preferredGroupId = readThreadOwnerGroup(threadRef)?.id;
   for (const popout of groupPopouts) {
     if (popout.kind !== "group") continue;
     const next = pickReplacementTargetForGroups(
@@ -391,7 +391,7 @@ export function releaseThreadForMainWindow(threadRef: ScopedThreadRef): void {
  * raises the main window, and navigates it to `threadRef`.
  */
 export function returnThreadToMainWindow(router: AnyRouter, threadRef: ScopedThreadRef): void {
-  const groupId = readThreadShell(threadRef)?.group?.id ?? null;
+  const groupId = readThreadOwnerGroup(threadRef)?.id ?? null;
   if (groupId !== null && findGroupPopout(groupId) !== undefined) {
     closeThreadPopout(threadRef);
     revealGroupPopout(groupId, { kind: "server", threadRef });
