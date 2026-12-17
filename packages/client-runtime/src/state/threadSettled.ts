@@ -533,13 +533,11 @@ const MORNING_HOUR = 9;
 const DAY_MS = 24 * HOUR_MS;
 
 function snoozeAtHour(base: Date, hour: number, minute = 0): Date {
-  const next = DateTime.toDate(DateTime.makeUnsafe(base));
-  next.setHours(hour, minute, 0, 0);
-  return next;
+  return snoozeDateAt(base, 0, hour, minute);
 }
 
 function nextMondayMorning(now: Date): Date {
-  return snoozeAtHour(addSnoozeDays(now, (1 - now.getDay() + 7) % 7 || 7), MORNING_HOUR);
+  return snoozeDateAt(now, (1 - now.getDay() + 7) % 7 || 7, MORNING_HOUR, 0);
 }
 
 export type TypedSnooze =
@@ -677,12 +675,12 @@ export function parseTypedSnooze(input: string, now: Date): TypedSnooze {
   const afterFirst = restWords.join(" ");
   let dated: { readonly day: Date; readonly rest: string } | null = null;
   if (first === "tomorrow" || first === "tom" || first === "tmr" || first === "tmrw") {
-    dated = { day: addSnoozeDays(now, 1), rest: afterFirst };
+    dated = { day: snoozeDateAt(now, 1, 0, 0), rest: afterFirst };
   } else if (first === "today") {
     dated = { day: now, rest: afterFirst };
   } else if (SNOOZE_WEEKDAYS[first] !== undefined) {
     const daysAhead = (SNOOZE_WEEKDAYS[first] - now.getDay() + 7) % 7 || 7;
-    dated = { day: addSnoozeDays(now, daysAhead), rest: afterFirst };
+    dated = { day: snoozeDateAt(now, daysAhead, 0, 0), rest: afterFirst };
   } else {
     dated = parseSnoozeCalendarDate(text, now);
   }
@@ -695,5 +693,5 @@ export function parseTypedSnooze(input: string, now: Date): TypedSnooze {
   const time = parseSnoozeTimeOfDay(text);
   if (!time) return { _tag: "Unknown" };
   const today = snoozeAtHour(now, time[0], time[1]);
-  return wake(today.getTime() > now.getTime() ? today : addSnoozeDays(today, 1));
+  return wake(today.getTime() > now.getTime() ? today : snoozeDateAt(now, 1, time[0], time[1]));
 }

@@ -265,7 +265,6 @@ function reportBulkFailure(
 function partitionGroupMembers(input: {
   readonly members: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly clockKey: string;
   readonly ignoreGroups?: boolean | undefined;
   readonly workingShelfEnabled?: boolean | undefined;
@@ -278,8 +277,6 @@ function partitionGroupMembers(input: {
     threads: input.members,
     now,
     delegatedUnderParent: input.delegatedUnderParent,
-    snoozeEnvironmentIds: input.serverConfigs,
-    settlementEnvironmentIds: input.serverConfigs,
     workingShelfEnabled: input.workingShelfEnabled === true,
     ignoreGroups: input.ignoreGroups === true,
     isWorking: input.isWorking,
@@ -934,7 +931,6 @@ export function GroupPopoutSidebar(props: {
   const fullPartition = partitionGroupMembers({
     members,
     delegatedUnderParent,
-    serverConfigs,
     clockKey,
     ignoreGroups: !showGroupedSections,
     workingShelfEnabled,
@@ -977,7 +973,6 @@ export function GroupPopoutSidebar(props: {
         : partitionGroupMembers({
             members: groupMembers,
             delegatedUnderParent,
-            serverConfigs,
             clockKey,
           });
     const destinations: readonly ThreadGroupDestination[] = threadGroupDestinations({
