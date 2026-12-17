@@ -19,7 +19,7 @@ import {
 import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { T, Var, useGT } from "gt-react";
+import { T, Var, useGT, useMessages } from "gt-react";
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -103,6 +103,9 @@ import {
   resolveGroupNewThreadProjectRef,
   resolveGroupScratchEnvironmentId,
   returnGroupFromPopout,
+  revealOrWakeGroupPopout,
+  revealOrWakeGroupPopoutByKey,
+  revealOrWakeThreadPopout,
   selectGroupPopoutDraftIds,
   useReturnToMainWindow,
 } from "../threadPopoutActions";
@@ -112,18 +115,17 @@ import {
   closeThreadPopout,
   findGroupPopoutByKey,
   findPopoutByWindow,
-  findSingleThreadPopout,
   hydratePendingPopoutRestores,
+  isSingleThreadPoppedOut,
+  isSnoozedPopout,
   registerPopoutRouter,
   removeGroupFromPopout,
   restoreGroupsPopout,
   restoreThreadPopout,
-  revealGroupPopout,
-  revealGroupPopoutByKey,
-  revealThreadPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
   settlePendingPopoutRestore,
+  snoozeGroupPopoutWindow,
   useDraftPopout,
   useGroupPopout,
   useSingleThreadPopout,
@@ -253,15 +255,14 @@ export function createPopoutRouter(
             setGroupPopoutTarget(ownerPopout.key, draftTarget);
             return Promise.resolve();
           }
-          if (revealGroupPopout(draftGroupId, draftTarget)) {
+          if (revealOrWakeGroupPopout(draftGroupId, draftTarget)) {
             return Promise.resolve();
           }
         }
       } else if (routeTarget?.kind === "server") {
         const { threadRef } = routeTarget;
-        const single = findSingleThreadPopout(threadRef);
-        if (single !== undefined) {
-          revealThreadPopout(single.threadRef);
+        if (isSingleThreadPoppedOut(threadRef)) {
+          revealOrWakeThreadPopout(threadRef);
           return Promise.resolve();
         }
         const ownerGroupId =
@@ -274,7 +275,7 @@ export function createPopoutRouter(
         }
         if (
           ownerGroupId !== null &&
-          revealGroupPopout(ownerGroupId, { kind: "server", threadRef })
+          revealOrWakeGroupPopout(ownerGroupId, { kind: "server", threadRef })
         ) {
           return Promise.resolve();
         }
@@ -503,7 +504,7 @@ function pickGroupFallbackTarget(
     members.find(
       (thread) =>
         thread.settledOverride !== "settled" &&
-        !findSingleThreadPopout(scopeThreadRef(thread.environmentId, thread.id)),
+        !isSingleThreadPoppedOut(scopeThreadRef(thread.environmentId, thread.id)),
     ) ??
     members.find((thread) => thread.settledOverride !== "settled") ??
     members[0];
@@ -695,6 +696,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
   const delegatedUnderParent = useDelegatedUnderParent();
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const popouts = useThreadPopoutStore((state) => state.popouts);
+  const snoozedPopouts = useThreadPopoutStore((state) => state.snoozedPopouts);
   const handleNewThread = useNewThreadHandler();
   const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
@@ -753,7 +755,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
     }
   }
   const sourceWindowLabelByGroupId = new Map<string, string>();
-  for (const entry of popouts) {
+  for (const entry of [...popouts, ...snoozedPopouts]) {
     if (entry.kind === "group" && entry.key !== popoutKey) {
       const label = formatGroupPopoutLabel(
         entry.groups.map((group) => liveGroupById.get(group.id) ?? group),
@@ -1170,6 +1172,7 @@ function GroupPopoutContent({ popout }: { readonly popout: GroupThreadPopout }) 
               addGroupToPopoutWindow(popoutKey, group);
             }}
             onRemoveGroup={(groupId) => returnGroupFromPopout(groupId)}
+            onSnoozeWindow={() => snoozeGroupPopoutWindow(popoutKey)}
             onReturnToMainWindow={() => returnToMainWindow?.()}
           />
           <SidebarRail onDoubleClick={resetSidebarWidth} />
@@ -1480,9 +1483,106 @@ function PopoutWindowRestorer() {
   return null;
 }
 
+/**
+ * Mounted only while snoozed pop-out windows exist; prunes snoozed threads/groups that are
+ * archived, deleted, hidden, or emptied while their window is closed.
+ */
+function SnoozedPopoutReconciler() {
+  const snoozedPopouts = useThreadPopoutStore((state) => state.snoozedPopouts);
+  const allShells = useQuietThreadShells();
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const liveShellEnvironmentIds = useAtomValue(liveShellEnvironmentIdsAtom);
+  const allEnabledShellsLive = useAtomValue(allEnabledShellsLiveAtom);
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes snoozed pop-out entries whose threads or groups are deleted, archived, hidden, or unreachable
+  useEffect(() => {
+    if (snoozedPopouts.length === 0) return;
+    const visibleGroupThreads = filterVisibleThreadListThreads(allShells, {
+      delegatedUnderParent,
+    }).filter(
+      (thread) =>
+        thread.deletedAt == null &&
+        thread.archivedAt === null &&
+        !hiddenKeys.has(threadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    );
+
+    for (const entry of snoozedPopouts) {
+      if (entry.kind === "thread") {
+        const ref = entry.threadRef;
+        const envUnreachable = appAtomRegistry.get(environmentUnreachableAtom(ref.environmentId));
+        const shell = readThreadShell(ref);
+        if (
+          envUnreachable ||
+          hiddenKeys.has(threadKey(ref)) ||
+          (shell !== null && (shell.archivedAt !== null || shell.deletedAt != null))
+        ) {
+          closeThreadPopout(ref);
+        }
+        continue;
+      }
+
+      const groupIds = entry.groups.map((group) => group.id);
+      const groupIdSet = new Set(groupIds);
+      const members = visibleGroupThreads.filter(
+        (thread) => thread.group != null && groupIdSet.has(thread.group.id),
+      );
+      const draftIds = selectGroupPopoutDraftIds(draftThreadsByThreadKey, groupIds);
+      const savedActiveRef = entry.activeTarget?.threadRef ?? null;
+      const savedActiveEnvUnreachable =
+        savedActiveRef !== null
+          ? appAtomRegistry.get(environmentUnreachableAtom(savedActiveRef.environmentId))
+          : false;
+      const savedActiveCanResolveDetail =
+        savedActiveRef !== null &&
+        !savedActiveEnvUnreachable &&
+        !hiddenKeys.has(threadKey(savedActiveRef)) &&
+        liveShellEnvironmentIds.has(savedActiveRef.environmentId) &&
+        readThreadShell(savedActiveRef) === null;
+
+      if (members.length === 0 && draftIds.length === 0) {
+        if (
+          !savedActiveCanResolveDetail &&
+          (allEnabledShellsLive || (savedActiveRef !== null && savedActiveEnvUnreachable))
+        ) {
+          closeGroupPopoutWindow(entry.key);
+        }
+        continue;
+      }
+
+      if (allEnabledShellsLive && !savedActiveCanResolveDetail && entry.groups.length > 1) {
+        const activeGroupIds = new Set<string>();
+        for (const member of members) {
+          if (member.group) activeGroupIds.add(member.group.id);
+        }
+        for (const draftId of draftIds) {
+          const session = draftThreadsByThreadKey[draftId];
+          if (session?.group) activeGroupIds.add(session.group.id);
+        }
+        const emptyGroup = entry.groups.find((group) => !activeGroupIds.has(group.id));
+        if (emptyGroup) {
+          removeGroupFromPopout(entry.key, emptyGroup.id);
+        }
+      }
+    }
+  }, [
+    allEnabledShellsLive,
+    allShells,
+    delegatedUnderParent,
+    draftThreadsByThreadKey,
+    hiddenKeys,
+    liveShellEnvironmentIds,
+    snoozedPopouts,
+  ]);
+
+  return null;
+}
+
 /** Draws each popped-out thread and thread group into its window. */
 export function ThreadPopoutHost() {
   const popouts = useThreadPopoutStore((state) => state.popouts);
+  const hasSnoozedPopouts = useThreadPopoutStore((state) => state.snoozedPopouts.length > 0);
   const hasPendingRestore = useThreadPopoutStore((state) => state.pendingRestore.length > 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads saved desktop pop-out windows on mount and closes live windows on host unmount without clearing saved state
   useEffect(() => {
@@ -1494,6 +1594,7 @@ export function ThreadPopoutHost() {
   return (
     <>
       {hasPendingRestore ? <PopoutWindowRestorer /> : null}
+      {hasSnoozedPopouts ? <SnoozedPopoutReconciler /> : null}
       {popouts.map((popout) =>
         popout.kind === "group" ? (
           <GroupPopoutWindow key={popout.key} popout={popout} />
@@ -1505,7 +1606,7 @@ export function ThreadPopoutHost() {
   );
 }
 
-/** What a window shows for a thread that is currently open in another pop-out window. */
+/** What a window shows for a thread that is currently open or snoozed in another pop-out window. */
 export function PoppedOutThreadState({
   threadRef,
   localToGroup = false,
@@ -1517,6 +1618,7 @@ export function PoppedOutThreadState({
   /** Optional resolved owner group (e.g. from an off-shell thread's loaded parent in ThreadRouteView). */
   readonly ownerGroup?: ThreadGroup | null | undefined;
 }) {
+  const messages = useMessages();
   const singlePopout = useSingleThreadPopout(threadRef);
   const activePopout = useThreadPopout(threadRef);
   const resolvedOwnerGroup = useThreadOwnerGroup(threadRef);
@@ -1529,6 +1631,7 @@ export function PoppedOutThreadState({
         ? activePopout
         : groupPopoutByGroupId;
   if (!localToGroup && groupPopout !== undefined) {
+    const snoozed = isSnoozedPopout(groupPopout);
     const matchedGroup =
       ownerGroup ?? (groupPopout.groups.length === 1 ? groupPopout.groups[0]! : null);
     const groupName = ownerGroup?.name ?? formatGroupPopoutLabel(groupPopout.groups);
@@ -1536,9 +1639,15 @@ export function PoppedOutThreadState({
       <Empty className="flex-1">
         <EmptyHeader>
           <EmptyTitle>
-            <T>
-              This thread is open in the <Var>{groupName}</Var> window
-            </T>
+            {snoozed ? (
+              <T>
+                This thread is in the snoozed <Var>{groupName}</Var> window
+              </T>
+            ) : (
+              <T>
+                This thread is open in the <Var>{groupName}</Var> window
+              </T>
+            )}
           </EmptyTitle>
         </EmptyHeader>
         <EmptyContent className="flex-row justify-center">
@@ -1557,21 +1666,30 @@ export function PoppedOutThreadState({
             variant="outline"
             onClick={() =>
               matchedGroup
-                ? revealGroupPopout(matchedGroup.id, { kind: "server", threadRef })
-                : revealGroupPopoutByKey(groupPopout.key, { kind: "server", threadRef })
+                ? revealOrWakeGroupPopout(matchedGroup.id, { kind: "server", threadRef }, messages)
+                : revealOrWakeGroupPopoutByKey(
+                    groupPopout.key,
+                    { kind: "server", threadRef },
+                    messages,
+                  )
             }
           >
-            <T>Show window</T>
+            {snoozed ? <T>Open window</T> : <T>Show window</T>}
           </Button>
         </EmptyContent>
       </Empty>
     );
   }
+  const singleSnoozed = singlePopout !== undefined && isSnoozedPopout(singlePopout);
   return (
     <Empty className="flex-1">
       <EmptyHeader>
         <EmptyTitle>
-          <T>This thread is in its own window</T>
+          {singleSnoozed ? (
+            <T>This thread's window is snoozed</T>
+          ) : (
+            <T>This thread is in its own window</T>
+          )}
         </EmptyTitle>
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">
@@ -1582,7 +1700,11 @@ export function PoppedOutThreadState({
               closeThreadPopout(threadRef);
             } else if (groupPopoutByGroupId !== undefined) {
               closeThreadPopout(threadRef);
-              revealGroupPopoutByKey(groupPopoutByGroupId.key, { kind: "server", threadRef });
+              revealOrWakeGroupPopoutByKey(
+                groupPopoutByGroupId.key,
+                { kind: "server", threadRef },
+                messages,
+              );
             } else {
               releaseThreadForMainWindow(threadRef);
             }
@@ -1594,21 +1716,27 @@ export function PoppedOutThreadState({
             <T>Bring back here</T>
           )}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => revealThreadPopout(threadRef)}>
-          <T>Show window</T>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => revealOrWakeThreadPopout(threadRef, messages)}
+        >
+          {singleSnoozed ? <T>Open window</T> : <T>Show window</T>}
         </Button>
       </EmptyContent>
     </Empty>
   );
 }
 
-/** What the main window shows for a group draft that is open in its group's pop-out window. */
+/** What the main window shows for a group draft that is open or snoozed in its group's pop-out window. */
 export function PoppedOutDraftState({ draftId }: { readonly draftId: DraftId }) {
+  const messages = useMessages();
   const activeDraftPopout = useDraftPopout(draftId);
   const draftSession = useComposerDraftStore((store) => store.getDraftSession(draftId));
   const groupPopout = useGroupPopout(draftSession?.group?.id ?? null);
   const popout = activeDraftPopout ?? groupPopout;
   if (!popout) return null;
+  const snoozed = isSnoozedPopout(popout);
   const matchedGroup =
     draftSession?.group ?? (popout.groups.length === 1 ? popout.groups[0]! : null);
   const groupName = draftSession?.group?.name ?? formatGroupPopoutLabel(popout.groups);
@@ -1625,9 +1753,15 @@ export function PoppedOutDraftState({ draftId }: { readonly draftId: DraftId }) 
     <Empty className="flex-1">
       <EmptyHeader>
         <EmptyTitle>
-          <T>
-            This draft is open in the <Var>{groupName}</Var> window
-          </T>
+          {snoozed ? (
+            <T>
+              This draft is in the snoozed <Var>{groupName}</Var> window
+            </T>
+          ) : (
+            <T>
+              This draft is open in the <Var>{groupName}</Var> window
+            </T>
+          )}
         </EmptyTitle>
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">
@@ -1646,11 +1780,11 @@ export function PoppedOutDraftState({ draftId }: { readonly draftId: DraftId }) 
           variant="outline"
           onClick={() =>
             matchedGroup
-              ? revealGroupPopout(matchedGroup.id, target)
-              : revealGroupPopoutByKey(popout.key, target)
+              ? revealOrWakeGroupPopout(matchedGroup.id, target, messages)
+              : revealOrWakeGroupPopoutByKey(popout.key, target, messages)
           }
         >
-          <T>Show window</T>
+          {snoozed ? <T>Open window</T> : <T>Show window</T>}
         </Button>
       </EmptyContent>
     </Empty>

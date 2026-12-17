@@ -193,15 +193,13 @@ import {
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
 import {
-  findGroupPopout,
-  findSingleThreadPopout,
+  findAnyGroupPopout,
   isSingleThreadPoppedOut,
-  revealGroupPopout,
-  revealThreadPopout,
   setGroupPopoutGrouped,
   threadPopoutsSupported,
   useThreadPopoutStore,
-  type GroupThreadPopout,
+  type AnyGroupThreadPopout,
+  type AnyThreadPopout,
 } from "../threadPopoutStore";
 import {
   addGroupToPopoutWindow,
@@ -210,6 +208,8 @@ import {
   popOutThreadGroup,
   returnGroupFromPopout,
   returnThreadToMainWindow,
+  revealOrWakeGroupPopout,
+  revealOrWakeThreadPopout,
 } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
@@ -938,18 +938,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     Schema.Boolean,
   );
   const popouts = useThreadPopoutStore((state) => state.popouts);
-  const openGroupPopouts = popouts.filter(
-    (popout): popout is GroupThreadPopout => popout.kind === "group",
+  const snoozedPopouts = useThreadPopoutStore((state) => state.snoozedPopouts);
+  const allPopouts: ReadonlyArray<AnyThreadPopout> = [...popouts, ...snoozedPopouts];
+  const openGroupPopouts = allPopouts.filter(
+    (popout): popout is AnyGroupThreadPopout => popout.kind === "group",
   );
   const [poppedOutShelfExpanded, setPoppedOutShelfExpanded] = useState(false);
-  if (popouts.length === 0 && poppedOutShelfExpanded) {
+  if (allPopouts.length === 0 && poppedOutShelfExpanded) {
     setPoppedOutShelfExpanded(false);
   }
   const poppedOutGroupIds = new Set(
     openGroupPopouts.flatMap((popout) => popout.groups.map((group) => group.id)),
   );
   const poppedOutSingleThreadKeys = new Set(
-    popouts.flatMap((popout) => (popout.kind === "thread" ? [popout.key] : [])),
+    allPopouts.flatMap((popout) => (popout.kind === "thread" ? [popout.key] : [])),
   );
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const {
@@ -1155,7 +1157,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     poppedOutSingleThreadKeys.has(threadShellKey(thread)) ||
     (thread.group != null && poppedOutGroupIds.has(thread.group.id));
   const mainSidebarThreads =
-    popouts.length === 0
+    allPopouts.length === 0
       ? listedThreads
       : listedThreads.filter((thread) => !isPoppedOutThread(thread));
   const livePoppedOutGroupById = (() => {
@@ -1446,7 +1448,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // environment's list does not sit above another's better matches; rows
   // lock in place once multi-environment responses settle or the user navigates.
   const poppedOutSearchableThreads =
-    !isSearchingThreads || popouts.length === 0
+    !isSearchingThreads || allPopouts.length === 0
       ? EMPTY_THREADS
       : filterVisibleThreadListThreads(listedThreads.filter(isPoppedOutThread), {
           delegatedUnderParent,
@@ -1664,13 +1666,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
     );
     const query = threadSearch.query;
-    if (findSingleThreadPopout(ref)) {
-      revealThreadPopout(ref);
+    if (isSingleThreadPoppedOut(ref)) {
+      revealOrWakeThreadPopout(ref, messages);
       if (match) openThreadFindOnQuery(scopedThreadKey(ref), findForMessageMatch(match, query));
       return;
     }
-    if (thread.group && findGroupPopout(thread.group.id)) {
-      revealGroupPopout(thread.group.id, { kind: "server", threadRef: ref });
+    if (thread.group && findAnyGroupPopout(thread.group.id)) {
+      revealOrWakeGroupPopout(thread.group.id, { kind: "server", threadRef: ref }, messages);
       if (match) openThreadFindOnQuery(scopedThreadKey(ref), findForMessageMatch(match, query));
       return;
     }
@@ -4146,7 +4148,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           const groupId = outline.group.id;
                           if (
                             routeTarget?.kind === "server" &&
-                            !findSingleThreadPopout(routeTarget.threadRef) &&
+                            !isSingleThreadPoppedOut(routeTarget.threadRef) &&
                             readThreadOwnerGroup(routeTarget.threadRef)?.id === groupId
                           ) {
                             return {
@@ -4164,7 +4166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 routeDraftThread.environmentId,
                                 routeDraftThread.threadId,
                               );
-                            if (!findSingleThreadPopout(draftThreadRef)) {
+                            if (!isSingleThreadPoppedOut(draftThreadRef)) {
                               return {
                                 kind: "draft" as const,
                                 draftId: routeTarget.draftId,
@@ -4202,7 +4204,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   const member =
                                     outline.members.find(
                                       (thread) =>
-                                        !findSingleThreadPopout(
+                                        !isSingleThreadPoppedOut(
                                           scopeThreadRef(thread.environmentId, thread.id),
                                         ),
                                     ) ?? outline.members[0];
@@ -4504,7 +4506,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     </li>
                   ) : null}
                   <SidebarPoppedOutShelf
-                    popouts={popouts}
+                    popouts={allPopouts}
                     listedThreads={listedThreads}
                     liveGroupById={livePoppedOutGroupById}
                     expanded={poppedOutShelfExpanded}

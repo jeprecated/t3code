@@ -34,17 +34,24 @@ import {
   addGroupToPopout,
   closeGroupPopoutWindow,
   closeThreadPopout,
-  findGroupPopout,
-  findGroupPopoutByKey,
+  findAnyGroupPopout,
+  findAnyGroupPopoutByKey,
   findSingleThreadPopout,
+  findSnoozedGroupPopout,
+  findSnoozedGroupPopoutByKey,
+  findSnoozedSingleThreadPopout,
   openGroupPopout,
   openThreadPopout,
   removeGroupFromPopout,
+  restoreGroupsPopout,
   revealGroupPopout,
+  revealGroupPopoutByKey,
+  revealThreadPopout,
   setGroupPopoutTarget,
   unwrapMainRouter,
   useThreadPopoutStore,
   type GroupPopoutTarget,
+  type SnoozedGroupThreadPopout,
 } from "./threadPopoutStore";
 import { buildThreadRouteParams } from "./threadRoutes";
 
@@ -170,39 +177,153 @@ export function resolveGroupScratchEnvironmentId(input: {
   return null;
 }
 
+function reportThreadPopoutFailure(m: M | undefined, error?: unknown): void {
+  if (!m) return;
+  toastManager.add({
+    type: "error",
+    title: m(msg("Could not open the thread window")),
+    ...(error instanceof Error ? { description: error.message } : {}),
+  });
+}
+
+function reportGroupPopoutFailure(m: M | undefined, error?: unknown): void {
+  if (!m) return;
+  toastManager.add({
+    type: "error",
+    title: m(msg("Could not open the group window")),
+    ...(error instanceof Error ? { description: error.message } : {}),
+  });
+}
+
 /** Opens the thread in its own window. A failure leaves the thread where it is and says so. */
 export function popOutThread(threadRef: ScopedThreadRef, m: M): void {
-  const reportFailure = (error?: unknown) => {
-    toastManager.add({
-      type: "error",
-      title: m(msg("Could not open the thread window")),
-      ...(error instanceof Error ? { description: error.message } : {}),
-    });
-  };
+  const reportFailure = (error?: unknown) => reportThreadPopoutFailure(m, error);
   void openThreadPopout(threadRef, () => import("./components/threadPopoutChat")).then((opened) => {
     if (!opened) reportFailure();
   }, reportFailure);
 }
 
-/** Opens a thread group in its own window with a group-locked sidebar. */
+/** Opens a thread group in its own window with a group-locked sidebar, or wakes its snoozed window. */
 export function popOutThreadGroup(
   group: ThreadGroup,
   initialTarget: GroupPopoutTarget | null,
   m: M,
 ): void {
-  const reportFailure = (error?: unknown) => {
-    toastManager.add({
-      type: "error",
-      title: m(msg("Could not open the group window")),
-      ...(error instanceof Error ? { description: error.message } : {}),
+  const snoozed = findSnoozedGroupPopout(group.id);
+  if (snoozed) {
+    wakeSnoozedGroupPopout(snoozed.key, {
+      ...(initialTarget !== null ? { target: initialTarget } : {}),
+      m,
     });
-  };
+    return;
+  }
+  const reportFailure = (error?: unknown) => reportGroupPopoutFailure(m, error);
   void openGroupPopout(group, initialTarget, () => import("./components/threadPopoutGroup")).then(
     (opened) => {
       if (!opened) reportFailure();
     },
     reportFailure,
   );
+}
+
+function resolveSnoozedGroupInitialTarget(
+  snoozed: SnoozedGroupThreadPopout,
+  targetOverride?: GroupPopoutTarget | null,
+): GroupPopoutTarget | null {
+  if (targetOverride !== undefined) return targetOverride;
+  const groupIds = snoozed.groups.map((group) => group.id);
+  const groupIdSet = new Set(groupIds);
+  if (snoozed.activeDraftId) {
+    const draftStore = useComposerDraftStore.getState();
+    const session = draftStore.getDraftSession(snoozed.activeDraftId);
+    if (session && session.group && groupIdSet.has(session.group.id)) {
+      return {
+        kind: "draft",
+        draftId: snoozed.activeDraftId,
+        threadRef: session.promotedTo ?? scopeThreadRef(session.environmentId, session.threadId),
+      };
+    }
+    const redirect = draftStore.getPromotedDraftRedirect(snoozed.activeDraftId);
+    if (redirect && groupIdSet.has(readThreadOwnerGroup(redirect)?.id ?? "")) {
+      return { kind: "server", threadRef: redirect };
+    }
+  }
+  if (snoozed.activeTarget !== null) return snoozed.activeTarget;
+  return pickReplacementTargetForGroups(groupIds);
+}
+
+/** Reopens a snoozed standalone thread pop-out window. Returns false if not snoozed. */
+export function wakeSnoozedThreadPopout(threadRef: ScopedThreadRef, m?: M): boolean {
+  if (!findSnoozedSingleThreadPopout(threadRef)) return false;
+  const reportFailure = (error?: unknown) => reportThreadPopoutFailure(m, error);
+  void openThreadPopout(threadRef, () => import("./components/threadPopoutChat")).then((opened) => {
+    if (!opened) reportFailure();
+  }, reportFailure);
+  return true;
+}
+
+/** Reopens a snoozed group pop-out window by key, restoring all of its groups and sidebar mode. */
+export function wakeSnoozedGroupPopout(
+  popoutKey: string,
+  options?: { readonly target?: GroupPopoutTarget | null | undefined; readonly m?: M | undefined },
+): boolean {
+  const snoozed = findSnoozedGroupPopoutByKey(popoutKey);
+  if (!snoozed) return false;
+  const initialTarget = resolveSnoozedGroupInitialTarget(snoozed, options?.target);
+  const reportFailure = (error?: unknown) => reportGroupPopoutFailure(options?.m, error);
+  void restoreGroupsPopout(
+    snoozed.groups,
+    initialTarget,
+    () => import("./components/threadPopoutGroup"),
+    { groupByGroups: snoozed.groupByGroups },
+  ).then((outcome) => {
+    if (outcome === "failed") reportFailure();
+  }, reportFailure);
+  return true;
+}
+
+/** Raises an open thread pop-out, or reopens it if snoozed. */
+export function revealOrWakeThreadPopout(threadRef: ScopedThreadRef, m?: M): boolean {
+  if (revealThreadPopout(threadRef)) return true;
+  if (wakeSnoozedThreadPopout(threadRef, m)) return true;
+  const key = scopedThreadKey(threadRef);
+  const snoozedGroup = useThreadPopoutStore
+    .getState()
+    .snoozedPopouts.find(
+      (entry): entry is SnoozedGroupThreadPopout =>
+        entry.kind === "group" &&
+        entry.activeTarget !== null &&
+        scopedThreadKey(entry.activeTarget.threadRef) === key,
+    );
+  if (snoozedGroup) {
+    return wakeSnoozedGroupPopout(snoozedGroup.key, {
+      target: { kind: "server", threadRef },
+      m,
+    });
+  }
+  return false;
+}
+
+/** Raises the open group pop-out owning `groupId`, or reopens it if snoozed. */
+export function revealOrWakeGroupPopout(
+  groupId: string,
+  target?: GroupPopoutTarget,
+  m?: M,
+): boolean {
+  if (revealGroupPopout(groupId, target)) return true;
+  const snoozed = findSnoozedGroupPopout(groupId);
+  if (!snoozed) return false;
+  return wakeSnoozedGroupPopout(snoozed.key, { target, m });
+}
+
+/** Raises an open group pop-out by key, or reopens it if snoozed. */
+export function revealOrWakeGroupPopoutByKey(
+  popoutKey: string,
+  target?: GroupPopoutTarget,
+  m?: M,
+): boolean {
+  if (revealGroupPopoutByKey(popoutKey, target)) return true;
+  return wakeSnoozedGroupPopout(popoutKey, { target, m });
 }
 
 /**
@@ -307,17 +428,17 @@ function pickReplacementTargetForGroups(
 }
 
 /**
- * Adds `group` to an existing group pop-out window (moving it atomically from any other group
- * pop-out that owns it without double-mounting its active thread).
+ * Adds `group` to an existing open or snoozed group pop-out window (moving it atomically from any
+ * other group pop-out that owns it without double-mounting its active thread).
  */
 export function addGroupToPopoutWindow(
   popoutKey: string,
   group: ThreadGroup,
   preferredTarget?: GroupPopoutTarget | null,
 ): boolean {
-  const dest = findGroupPopoutByKey(popoutKey);
+  const dest = findAnyGroupPopoutByKey(popoutKey);
   if (!dest) return false;
-  const source = findGroupPopout(group.id);
+  const source = findAnyGroupPopout(group.id);
   let sourceNextTarget: GroupPopoutTarget | null | undefined;
   if (
     source &&
@@ -338,12 +459,12 @@ export function addGroupToPopoutWindow(
 }
 
 /**
- * Returns `groupId` from its group pop-out window to the main window. If the window owns other
- * groups, keeps the window open and synchronously moves it off `groupId`'s thread if needed;
- * otherwise closes the window.
+ * Returns `groupId` from its open or snoozed group pop-out window to the main window. If the window
+ * owns other groups, keeps it with its remaining groups and moves off `groupId`'s thread if needed;
+ * otherwise closes/removes the window.
  */
 export function returnGroupFromPopout(groupId: string): void {
-  const popout = findGroupPopout(groupId);
+  const popout = findAnyGroupPopout(groupId);
   if (!popout) return;
   if (popout.groups.length <= 1) {
     closeGroupPopoutWindow(popout.key);
@@ -392,9 +513,9 @@ export function releaseThreadForMainWindow(threadRef: ScopedThreadRef): void {
  */
 export function returnThreadToMainWindow(router: AnyRouter, threadRef: ScopedThreadRef): void {
   const groupId = readThreadOwnerGroup(threadRef)?.id ?? null;
-  if (groupId !== null && findGroupPopout(groupId) !== undefined) {
+  if (groupId !== null && findAnyGroupPopout(groupId) !== undefined) {
     closeThreadPopout(threadRef);
-    revealGroupPopout(groupId, { kind: "server", threadRef });
+    revealOrWakeGroupPopout(groupId, { kind: "server", threadRef });
     return;
   }
   releaseThreadForMainWindow(threadRef);

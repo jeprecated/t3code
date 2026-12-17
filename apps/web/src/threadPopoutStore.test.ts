@@ -22,9 +22,13 @@ import {
   closeGroupPopoutWindow,
   closeThreadPopout,
   cycleGroupPopoutRecentTarget,
+  findAnyGroupPopout,
   findGroupPopout,
   findSingleThreadPopout,
+  findSnoozedGroupPopout,
+  findSnoozedSingleThreadPopout,
   hydratePendingPopoutRestores,
+  isGroupPoppedOut,
   isSingleThreadPoppedOut,
   isThreadPoppedOut,
   navigateGroupPopoutHistory,
@@ -35,6 +39,9 @@ import {
   setGroupPopoutTarget,
   settlePendingPopoutRestore,
   showThreadPopoutCitation,
+  snoozeGroupPopoutWindow,
+  snoozePopoutByKey,
+  snoozeThreadPopout,
   threadPopoutWindow,
   useThreadPopoutStore,
   type GroupThreadPopout,
@@ -586,5 +593,109 @@ describe("threadPopoutStore group ownership", () => {
     expect(resolveThreadOwnerGroup(sideChatRef, readShell, readFallback)).toEqual(groupOne);
     expect(resolveThreadOwnerGroup(delegatedRef, readShell, readFallback)).toEqual(groupOne);
     expect(resolveThreadOwnerGroup(cycleA, readShell, readFallback)).toBeNull();
+  });
+
+  it("snoozes open pop-out windows while keeping ownership, persists snoozed state across restart, and supports group/close mutations while snoozed", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("window", {
+      desktopBridge: {
+        allowThreadPopout: vi.fn(async () => {}),
+        revealThreadPopout: vi.fn(async () => {}),
+      },
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storage.set(key, value);
+        },
+        removeItem: (key: string) => {
+          storage.delete(key);
+        },
+      },
+      addEventListener: vi.fn(),
+    });
+
+    const groupWin = makeGroupPopout({
+      key: "thread-groups:snooze-1",
+      groups: [groupOne, groupTwo],
+      activeTarget: { kind: "server", threadRef: threadA },
+    });
+    const singleWin = makeSinglePopout(threadC);
+    useThreadPopoutStore.setState({
+      popouts: [groupWin, singleWin],
+      snoozedPopouts: [],
+      pendingRestore: [],
+      citations: {},
+      workingKey: groupWin.key,
+    });
+    setGroupPopoutGrouped(groupWin.key, false);
+
+    // Snoozing closes the native windows, clears workingKey, and keeps both groups and thread owned.
+    expect(snoozeGroupPopoutWindow(groupWin.key)).toBe(true);
+    expect(groupWin.stopMirroringStyles).toHaveBeenCalledTimes(1);
+    expect(groupWin.window.close).toHaveBeenCalledTimes(1);
+    expect(useThreadPopoutStore.getState().workingKey).toBeNull();
+    expect(findGroupPopout(groupOne.id)).toBeUndefined();
+    expect(findSnoozedGroupPopout(groupOne.id)?.groupByGroups).toBe(false);
+    expect(isGroupPoppedOut(groupOne.id)).toBe(true);
+    expect(isGroupPoppedOut(groupTwo.id)).toBe(true);
+    expect(isThreadPoppedOut(threadA)).toBe(true);
+    expect(threadPopoutWindow(threadA)).toBeUndefined();
+
+    expect(snoozeThreadPopout(threadC)).toBe(true);
+    expect(singleWin.stopMirroringStyles).toHaveBeenCalledTimes(1);
+    expect(singleWin.window.close).toHaveBeenCalledTimes(1);
+    expect(findSingleThreadPopout(threadC)).toBeUndefined();
+    expect(findSnoozedSingleThreadPopout(threadC)).toBeDefined();
+    expect(isSingleThreadPoppedOut(threadC)).toBe(true);
+    expect(isThreadPoppedOut(threadC)).toBe(true);
+    expect(threadPopoutWindow(threadC)).toBeUndefined();
+
+    // Snoozed entries persist with snoozed: true and hydrate back into snoozedPopouts (not pendingRestore).
+    expect(readPersistedPopouts()).toEqual([
+      {
+        kind: "group",
+        groups: [groupOne, groupTwo],
+        groupByGroups: false,
+        activeThread: { environmentId: envId, threadId: threadA.threadId },
+        snoozed: true,
+      },
+      {
+        kind: "thread",
+        environmentId: envId,
+        threadId: threadC.threadId,
+        snoozed: true,
+      },
+    ]);
+
+    closeAllThreadPopouts();
+    expect(useThreadPopoutStore.getState().snoozedPopouts).toHaveLength(0);
+    const pending = hydratePendingPopoutRestores();
+    expect(pending).toHaveLength(0);
+    expect(useThreadPopoutStore.getState().snoozedPopouts).toHaveLength(2);
+    expect(isGroupPoppedOut(groupOne.id)).toBe(true);
+    expect(isSingleThreadPoppedOut(threadC)).toBe(true);
+
+    // Returning one group from a snoozed multi-group window keeps the remaining group snoozed.
+    const hydratedGroup = findAnyGroupPopout(groupOne.id)!;
+    removeGroupFromPopout(hydratedGroup.key, groupOne.id, { kind: "server", threadRef: threadB });
+    expect(isGroupPoppedOut(groupOne.id)).toBe(false);
+    expect(isGroupPoppedOut(groupTwo.id)).toBe(true);
+    expect(findSnoozedGroupPopout(groupTwo.id)?.activeTarget).toEqual({
+      kind: "server",
+      threadRef: threadB,
+    });
+
+    // Adding a group to a snoozed window keeps it snoozed without throwing or revealing.
+    expect(addGroupToPopout(hydratedGroup.key, groupOne)).toBe(true);
+    expect(findSnoozedGroupPopout(groupOne.id)?.key).toBe(hydratedGroup.key);
+
+    // Closing snoozed pop-outs removes them from both store and localStorage.
+    closeGroupPopoutWindow(hydratedGroup.key);
+    closeThreadPopout(threadC);
+    expect(useThreadPopoutStore.getState().snoozedPopouts).toHaveLength(0);
+    expect(readPersistedPopouts()).toEqual([]);
+
+    // Snoozing a non-existent key returns false cleanly.
+    expect(snoozePopoutByKey("missing")).toBe(false);
   });
 });

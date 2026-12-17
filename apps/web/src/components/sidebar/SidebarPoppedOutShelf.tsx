@@ -2,23 +2,27 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { ContextMenuSource, ScopedThreadRef, ThreadGroup } from "@t3tools/contracts";
-import { useGT } from "gt-react";
-import { SquareArrowDownLeftIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { useGT, useMessages } from "gt-react";
+import { MoonIcon, SquareArrowDownLeftIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { readLocalApi } from "../../localApi";
-import { readThreadShell } from "../../state/entities";
+import { readThreadOwnerGroup, readThreadShell } from "../../state/entities";
 import { textDirection } from "../../textDirection";
-import { returnGroupFromPopout } from "../../threadPopoutActions";
+import {
+  returnGroupFromPopout,
+  revealOrWakeGroupPopoutByKey,
+  revealOrWakeThreadPopout,
+} from "../../threadPopoutActions";
 import {
   closeGroupPopoutWindow,
   findSingleThreadPopout,
-  revealGroupPopoutByKey,
-  revealThreadPopout,
+  isSnoozedPopout,
+  snoozePopoutByKey,
+  type AnyGroupThreadPopout,
+  type AnyThreadPopout,
   type GroupPopoutTarget,
-  type GroupThreadPopout,
-  type ThreadPopout,
 } from "../../threadPopoutStore";
 import { cn } from "../../lib/utils";
 import { ThreadGroupIcon } from "../ProjectFavicon";
@@ -27,7 +31,7 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function resolveGroupTargetInWindow(
-  popout: GroupThreadPopout,
+  popout: AnyGroupThreadPopout,
   groupId: string,
   listedThreads: ReadonlyArray<EnvironmentThreadShell>,
 ): GroupPopoutTarget | undefined {
@@ -37,7 +41,7 @@ function resolveGroupTargetInWindow(
     if (active.kind === "draft") {
       const session = useComposerDraftStore.getState().getDraftSession(active.draftId);
       if (session?.group?.id === groupId) return undefined;
-    } else if (readThreadShell(active.threadRef)?.group?.id === groupId) {
+    } else if (readThreadOwnerGroup(active.threadRef)?.id === groupId) {
       return undefined;
     }
   }
@@ -71,7 +75,7 @@ function resolveGroupTargetInWindow(
 }
 
 export function SidebarPoppedOutShelf(props: {
-  readonly popouts: ReadonlyArray<ThreadPopout>;
+  readonly popouts: ReadonlyArray<AnyThreadPopout>;
   readonly listedThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly liveGroupById: ReadonlyMap<string, ThreadGroup>;
   readonly expanded: boolean;
@@ -80,6 +84,7 @@ export function SidebarPoppedOutShelf(props: {
   readonly onReturnThread: (threadRef: ScopedThreadRef) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const {
     popouts,
     listedThreads,
@@ -111,18 +116,23 @@ export function SidebarPoppedOutShelf(props: {
   }
 
   const showGroupContextMenu = (
-    popout: GroupThreadPopout,
+    popout: AnyGroupThreadPopout,
     groupId: string,
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => {
     const api = readLocalApi();
     if (!api) return;
+    const snoozed = isSnoozedPopout(popout);
     void (async () => {
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
-            { id: "show-window", label: gt`Show window` },
+            {
+              id: "show-window",
+              label: snoozed ? gt`Open window` : gt`Show window`,
+            },
+            ...(!snoozed ? [{ id: "snooze-window", label: gt`Snooze window` }] : []),
             { id: "return-group", label: gt`Return group here` },
             ...(popout.groups.length > 1
               ? [{ id: "return-window", label: gt`Return all groups in window` }]
@@ -135,10 +145,14 @@ export function SidebarPoppedOutShelf(props: {
       if (clicked._tag === "Failure" || clicked.value === null) return;
       switch (clicked.value) {
         case "show-window":
-          revealGroupPopoutByKey(
+          revealOrWakeGroupPopoutByKey(
             popout.key,
             resolveGroupTargetInWindow(popout, groupId, listedThreads),
+            messages,
           );
+          return;
+        case "snooze-window":
+          snoozePopoutByKey(popout.key);
           return;
         case "return-group":
           returnGroupFromPopout(groupId);
@@ -151,17 +165,22 @@ export function SidebarPoppedOutShelf(props: {
   };
 
   const showThreadContextMenu = (
-    threadRef: ScopedThreadRef,
+    popout: Extract<AnyThreadPopout, { readonly kind: "thread" }>,
     position: { x: number; y: number },
     source: ContextMenuSource,
   ) => {
     const api = readLocalApi();
     if (!api) return;
+    const snoozed = isSnoozedPopout(popout);
     void (async () => {
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
-            { id: "show-window", label: gt`Show window` },
+            {
+              id: "show-window",
+              label: snoozed ? gt`Open window` : gt`Show window`,
+            },
+            ...(!snoozed ? [{ id: "snooze-window", label: gt`Snooze window` }] : []),
             { id: "return-thread", label: gt`Return thread here` },
           ],
           position,
@@ -171,10 +190,13 @@ export function SidebarPoppedOutShelf(props: {
       if (clicked._tag === "Failure" || clicked.value === null) return;
       switch (clicked.value) {
         case "show-window":
-          revealThreadPopout(threadRef);
+          revealOrWakeThreadPopout(popout.threadRef, messages);
+          return;
+        case "snooze-window":
+          snoozePopoutByKey(popout.key);
           return;
         case "return-thread":
-          onReturnThread(threadRef);
+          onReturnThread(popout.threadRef);
           return;
       }
     })();
@@ -200,6 +222,7 @@ export function SidebarPoppedOutShelf(props: {
       </li>
       {expanded
         ? popouts.flatMap((popout) => {
+            const snoozed: boolean = isSnoozedPopout(popout);
             if (popout.kind === "group") {
               return popout.groups.map((group) => {
                 const liveGroup = liveGroupById.get(group.id) ?? group;
@@ -210,6 +233,7 @@ export function SidebarPoppedOutShelf(props: {
                     key={`popped-out:group:${popout.key}:${group.id}`}
                     data-thread-selection-safe
                     data-testid={`sidebar-popped-out-group-${group.id}`}
+                    data-popout-snoozed={snoozed ? "true" : undefined}
                     className="group/popout-row relative flex h-8 shrink-0 list-none items-center"
                     onContextMenu={(event) => {
                       event.preventDefault();
@@ -226,12 +250,16 @@ export function SidebarPoppedOutShelf(props: {
                       data-sidebar-row={rowId}
                       data-sidebar-parent="shelf:popped-out"
                       onClick={() =>
-                        revealGroupPopoutByKey(
+                        revealOrWakeGroupPopoutByKey(
                           popout.key,
                           resolveGroupTargetInWindow(popout, group.id, listedThreads),
+                          messages,
                         )
                       }
-                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-2 pe-2.5 any-pointer-coarse:pe-8 text-left text-xs font-medium text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      className={cn(
+                        "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-2 pe-2.5 any-pointer-coarse:pe-8 text-left text-xs font-medium text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        snoozed && "opacity-75 hover:opacity-100",
+                      )}
                     >
                       {liveGroup.icon ? (
                         <ThreadGroupIcon icon={liveGroup.icon} className="size-3.5 shrink-0" />
@@ -244,13 +272,40 @@ export function SidebarPoppedOutShelf(props: {
                       <span className="min-w-0 flex-1 truncate" dir={textDirection(liveGroup.name)}>
                         {liveGroup.name}
                       </span>
-                      {memberCount > 0 ? (
-                        <span className="shrink-0 text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0">
-                          {memberCount}
+                      {snoozed || memberCount > 0 ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0">
+                          {snoozed ? (
+                            <MoonIcon
+                              aria-label={gt`Window snoozed`}
+                              className="size-3 shrink-0 text-icon-muted"
+                            />
+                          ) : null}
+                          {memberCount > 0 ? memberCount : null}
                         </span>
                       ) : null}
                     </button>
-                    <span className="absolute top-0 right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1">
+                    <span className="absolute top-0 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1">
+                      {!snoozed ? (
+                        <SharedTooltipTrigger
+                          label={gt`Snooze window`}
+                          render={
+                            <Button
+                              type="button"
+                              size="icon-xs"
+                              variant="ghost-muted"
+                              data-sidebar-action-for={rowId}
+                              data-testid={`sidebar-popped-out-snooze-group-${group.id}`}
+                              aria-label={gt`Snooze ${{ name: liveGroup.name }} window`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                snoozePopoutByKey(popout.key);
+                              }}
+                            />
+                          }
+                        >
+                          <MoonIcon />
+                        </SharedTooltipTrigger>
+                      ) : null}
                       <SharedTooltipTrigger
                         label={gt`Return group to main window`}
                         render={
@@ -283,11 +338,12 @@ export function SidebarPoppedOutShelf(props: {
                 key={rowId}
                 data-thread-selection-safe
                 data-testid={`sidebar-popped-out-thread-${popout.threadRef.threadId}`}
+                data-popout-snoozed={snoozed ? "true" : undefined}
                 className="group/popout-row relative flex h-8 shrink-0 list-none items-center"
                 onContextMenu={(event) => {
                   event.preventDefault();
                   showThreadContextMenu(
-                    popout.threadRef,
+                    popout,
                     { x: event.clientX, y: event.clientY },
                     contextMenuSourceOf(event),
                   );
@@ -297,8 +353,11 @@ export function SidebarPoppedOutShelf(props: {
                   type="button"
                   data-sidebar-row={rowId}
                   data-sidebar-parent="shelf:popped-out"
-                  onClick={() => revealThreadPopout(popout.threadRef)}
-                  className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-2 pe-2.5 any-pointer-coarse:pe-8 text-left text-xs font-medium text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  onClick={() => revealOrWakeThreadPopout(popout.threadRef, messages)}
+                  className={cn(
+                    "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-2 pe-2.5 any-pointer-coarse:pe-8 text-left text-xs font-medium text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    snoozed && "opacity-75 hover:opacity-100",
+                  )}
                 >
                   <SquareArrowOutUpRightIcon
                     aria-hidden
@@ -307,8 +366,37 @@ export function SidebarPoppedOutShelf(props: {
                   <span className="min-w-0 flex-1 truncate" dir={textDirection(title)}>
                     {title}
                   </span>
+                  {snoozed ? (
+                    <span className="inline-flex shrink-0 items-center text-secondary-label not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/popout-row:opacity-0 not-any-pointer-coarse:group-any-hover/popout-row:opacity-0">
+                      <MoonIcon
+                        aria-label={gt`Window snoozed`}
+                        className="size-3 shrink-0 text-icon-muted"
+                      />
+                    </span>
+                  ) : null}
                 </button>
-                <span className="absolute top-0 right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1">
+                <span className="absolute top-0 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/popout-row:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1">
+                  {!snoozed ? (
+                    <SharedTooltipTrigger
+                      label={gt`Snooze window`}
+                      render={
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          data-sidebar-action-for={rowId}
+                          data-testid={`sidebar-popped-out-snooze-thread-${popout.threadRef.threadId}`}
+                          aria-label={gt`Snooze ${{ title }} window`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            snoozePopoutByKey(popout.key);
+                          }}
+                        />
+                      }
+                    >
+                      <MoonIcon />
+                    </SharedTooltipTrigger>
+                  ) : null}
                   <SharedTooltipTrigger
                     label={gt`Return thread to main window`}
                     render={

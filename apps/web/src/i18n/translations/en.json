@@ -6558,6 +6558,13 @@
   "abd95723403df0ca": ["New thread in ", ["project"]],
   "7ad1ff3a368cfe88": "New thread in...",
   "571ffaa4bc0b1432": "New thread without a project",
+  "48c361b2a659bf0a": "Snooze window",
+  "eb0e3c8812c54079": "Close this window and keep its threads in Popped out",
+  "551e8f47f182fef1": "Snoozed group window",
+  "1ca2fe49e82ac623": "Snoozed thread window",
+  "c5f2caa8ae0169bc": ["Open snoozed window: ", ["name"]],
+  "c054f9ac41349e4e": "Open snoozed window...",
+  "2a4f0f528cbea810": "Snoozed windows",
   "9a9813c9ac981d18": "Triage an issue",
   "e11e974339bb75ad": "An agent investigates a T3 Code problem and helps file an issue",
   "f6386ab1adfc0f0a": "Find in current thread",
@@ -7909,6 +7916,14 @@
   "c14ef1651db95d7f": "Open thread",
   "c23ecc6b1bc89ff8": ["Toggle group sidebar (", ["shortcut"], ")"],
   "71fcf6af1db8af7d": "No thread selected",
+  "a323ac1f74d049f5": [
+    "This thread is in the snoozed ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " window"
+  ],
   "9484b997a422a989": [
     "This thread is open in the ",
     {
@@ -7918,6 +7933,7 @@
     " window"
   ],
   "3e526541b5087c06": "Return group here",
+  "22ef5799787aff5d": "Open window",
   "70bdebaa3d291d3b": "Thread unavailable",
   "f3de0e2fedbaace6": "Could not load this thread",
   "a351ebbdcf1a3f7a": "This thread is on an environment this app is not connected to.",
@@ -21287,12 +21303,16 @@
   "4845d80ee1fe19a3": "Until it clears",
   "8ecce321b138f497": "For 1 hour",
   "ade891d044b9530c": "Until tomorrow",
+  "12f29c4337365582": "Open window",
   "2f853f8d46b7287a": "Show window",
   "e723dea9d132c20c": "Return group here",
   "a24cc16325f1a942": "Return all groups in window",
   "a62f0409765e0636": "Return thread here",
   "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Window snoozed",
+  "a8e4cca7341ff5dd": ["Snooze ", ["name"], " window"],
   "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Snooze ", ["title"], " window"],
   "460decc98cf1e623": "Return thread to main window",
   "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", needs you",
@@ -21316,6 +21336,7 @@
   "0a792febe10b2466": "Return all to main window",
   "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "New thread in group",
+  "487153d23f9c0188": "Snooze window",
   "14fdf7f8bff6ac85": "Pop out into window",
   "2cc2fbc252984d91": "Move to window",
   "b91b15d9e74b590c": "Add to window",
@@ -23118,6 +23139,14 @@
   "d1f5354a78226035": "This thread is in its own window",
   "5402e07b7c8c30ac": "Return to group window",
   "8f854df0cff4fba4": "Bring back here",
+  "a8b65c9e8f9515b3": [
+    "This draft is in the snoozed ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " window"
+  ],
   "b13e9cb647d5fb6a": [
     "This draft is open in the ",
     {
@@ -23127,6 +23156,7 @@
     " window"
   ],
   "42b160509203f90d": "Show window",
+  "db5ca4f8bad18fad": "This thread's window is snoozed",
   "4e4aef4304d3d46b": "Return to main window",
   "fdce7a834dd0dc4e": "Pop out into window",
   "1fc9a5b50f2757e7": "Could not open the thread window",

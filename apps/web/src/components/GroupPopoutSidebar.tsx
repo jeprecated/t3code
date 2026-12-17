@@ -44,6 +44,7 @@ import {
   ClockIcon,
   EllipsisIcon,
   ListTreeIcon,
+  MoonIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -393,6 +394,7 @@ function GroupActionsMenu(props: {
   readonly sidebarActionForId?: string | undefined;
   readonly onOpenChange?: ((open: boolean) => void) | undefined;
   readonly onNewThread: (group: ThreadGroup, projectRef: ScopedProjectRef) => void;
+  readonly onSnoozeWindow?: (() => void) | undefined;
   readonly onReturnGroup: () => void;
   readonly onTogglePin: (
     group: ThreadGroup,
@@ -425,6 +427,7 @@ function GroupActionsMenu(props: {
     sidebarActionForId,
     onOpenChange,
     onNewThread,
+    onSnoozeWindow,
     onReturnGroup,
     onTogglePin,
     onToggleSettle,
@@ -512,6 +515,12 @@ function GroupActionsMenu(props: {
               <T>New thread in group</T>
             </MenuItem>
           )
+        ) : null}
+        {onSnoozeWindow ? (
+          <MenuItem onClick={onSnoozeWindow}>
+            <MoonIcon />
+            <T>Snooze window</T>
+          </MenuItem>
         ) : null}
         <MenuItem onClick={onReturnGroup}>
           <SquareArrowDownLeftIcon />
@@ -705,6 +714,7 @@ export function GroupPopoutSidebar(props: {
   readonly onSelectTarget: (target: GroupPopoutTarget) => void;
   readonly onAddGroup: (group: ThreadGroup) => void;
   readonly onRemoveGroup: (groupId: string) => void;
+  readonly onSnoozeWindow: () => void;
   readonly onReturnToMainWindow: () => void;
 }) {
   const {
@@ -719,6 +729,7 @@ export function GroupPopoutSidebar(props: {
     onSelectTarget,
     onAddGroup,
     onRemoveGroup,
+    onSnoozeWindow,
     onReturnToMainWindow,
   } = props;
   const gt = useGT();
@@ -2077,6 +2088,7 @@ export function GroupPopoutSidebar(props: {
                 buttonSize="icon-sm"
                 showNewThreadInMenu={false}
                 onNewThread={startThreadInGroup}
+                onSnoozeWindow={onSnoozeWindow}
                 onReturnGroup={onReturnToMainWindow}
                 onTogglePin={toggleGroupPin}
                 onToggleSettle={toggleGroupSettle}
@@ -2180,6 +2192,10 @@ export function GroupPopoutSidebar(props: {
                     );
                   })}
                   <MenuSeparator />
+                  <MenuItem onClick={onSnoozeWindow}>
+                    <MoonIcon />
+                    <T>Snooze window</T>
+                  </MenuItem>
                   <MenuItem onClick={onReturnToMainWindow}>
                     <SquareArrowDownLeftIcon />
                     <T>Return all to main window</T>
@@ -2197,6 +2213,20 @@ export function GroupPopoutSidebar(props: {
                 onToggle={onToggleGroupByGroups}
               />
               <AddGroupMenuButton availableGroups={availableGroups} onAddGroup={onAddGroup} />
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    size="icon-sm"
+                    variant="ghost-muted"
+                    aria-label={gt`Snooze window`}
+                    onClick={onSnoozeWindow}
+                  >
+                    <MoonIcon />
+                  </Button>
+                }
+                label={gt`Snooze window`}
+                side="bottom"
+              />
             </div>
           </>
         )}

@@ -7422,6 +7422,13 @@
   "abd95723403df0ca": ["Nowy wątek w ", ["project"]],
   "7ad1ff3a368cfe88": "Nowy wątek w...",
   "571ffaa4bc0b1432": "Nowy wątek bez projektu",
+  "48c361b2a659bf0a": "Uśpij okno",
+  "eb0e3c8812c54079": "Zamknij to okno i zachowaj jego wątki w sekcji Odpięte",
+  "551e8f47f182fef1": "Uśpione okno grupy",
+  "1ca2fe49e82ac623": "Uśpione okno wątku",
+  "c5f2caa8ae0169bc": ["Otwórz uśpione okno: ", ["name"]],
+  "c054f9ac41349e4e": "Otwórz uśpione okno...",
+  "2a4f0f528cbea810": "Uśpione okna",
   "9a9813c9ac981d18": "Klasyfikuj zgłoszenie",
   "e11e974339bb75ad": "Agent bada problem z T3 Code i pomaga utworzyć zgłoszenie",
   "f6386ab1adfc0f0a": "Znajdź w bieżącym wątku",
@@ -8824,6 +8831,14 @@
   "c14ef1651db95d7f": "Otwórz wątek",
   "c23ecc6b1bc89ff8": ["Przełącz pasek boczny grupy (", ["shortcut"], ")"],
   "71fcf6af1db8af7d": "Nie wybrano wątku",
+  "a323ac1f74d049f5": [
+    "Ten wątek znajduje się w uśpionym oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
   "9484b997a422a989": [
     "Ten wątek jest otwarty w oknie „",
     {
@@ -8833,6 +8848,7 @@
     "”"
   ],
   "3e526541b5087c06": "Przywróć grupę tutaj",
+  "22ef5799787aff5d": "Otwórz okno",
   "70bdebaa3d291d3b": "Wątek niedostępny",
   "f3de0e2fedbaace6": "Nie udało się wczytać tego wątku",
   "a351ebbdcf1a3f7a": "Ten wątek znajduje się w środowisku, z którym ta aplikacja nie jest połączona.",
@@ -23156,12 +23172,16 @@
   "4845d80ee1fe19a3": "Do ustąpienia problemu",
   "8ecce321b138f497": "Na 1 godzinę",
   "ade891d044b9530c": "Do jutra",
+  "12f29c4337365582": "Otwórz okno",
   "2f853f8d46b7287a": "Show window",
   "e723dea9d132c20c": "Return group here",
   "a24cc16325f1a942": "Return all groups in window",
   "a62f0409765e0636": "Return thread here",
   "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Okno uśpione",
+  "a8e4cca7341ff5dd": ["Uśpij okno ", ["name"]],
   "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Uśpij okno ", ["title"]],
   "460decc98cf1e623": "Return thread to main window",
   "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", potrzebuje Ciebie",
@@ -23185,6 +23205,7 @@
   "0a792febe10b2466": "Przywróć wszystko do głównego okna",
   "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nowy wątek w grupie",
+  "487153d23f9c0188": "Uśpij okno",
   "14fdf7f8bff6ac85": "Otwórz w osobnym oknie",
   "2cc2fbc252984d91": "Przenieś do okna",
   "b91b15d9e74b590c": "Dodaj do okna",
@@ -25085,6 +25106,14 @@
   "d1f5354a78226035": "Ten wątek jest w osobnym oknie",
   "5402e07b7c8c30ac": "Wróć do okna grupy",
   "8f854df0cff4fba4": "Przywróć tutaj",
+  "a8b65c9e8f9515b3": [
+    "Ten szkic znajduje się w uśpionym oknie „",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
   "b13e9cb647d5fb6a": [
     "Ten szkic jest otwarty w oknie „",
     {
@@ -25094,6 +25123,7 @@
     "”"
   ],
   "42b160509203f90d": "Pokaż okno",
+  "db5ca4f8bad18fad": "Okno tego wątku jest uśpione",
   "4e4aef4304d3d46b": "Wróć do głównego okna",
   "fdce7a834dd0dc4e": "Otwórz w osobnym oknie",
   "1fc9a5b50f2757e7": "Nie udało się otworzyć okna wątku",

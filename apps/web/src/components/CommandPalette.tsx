@@ -82,6 +82,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  MoonIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -154,6 +155,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readThreadShell,
   useAnyEnvironmentHiding,
   useDescendantSubagentShells,
   useHiddenThreadKeys,
@@ -316,10 +318,14 @@ import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import {
   canCreateGroupedThreadInEnvironment,
+  formatGroupPopoutLabel,
   resolveGroupNewThreadProjectRef,
   resolveGroupScratchEnvironmentId,
+  wakeSnoozedGroupPopout,
+  wakeSnoozedThreadPopout,
 } from "../threadPopoutActions";
 import {
+  snoozePopoutByKey,
   useThreadPopoutStore,
   type GroupThreadPopout,
   type ThreadPopout,
@@ -559,6 +565,10 @@ function OpenCommandPaletteDialog(props: {
   const inPopout = ownerWindow !== window;
   const rawPathname = useLocation({ select: (location) => location.pathname });
   const pathname = inPopout ? "" : rawPathname;
+  const activePopoutWindow = useThreadPopoutStore((state) =>
+    inPopout ? state.popouts.find((entry) => entry.window === ownerWindow) : undefined,
+  );
+  const snoozedPopouts = useThreadPopoutStore((state) => state.snoozedPopouts);
   const activeGroupPopout = useThreadPopoutStore((state) => {
     const intent = props.openIntent;
     if (intent?.kind === "new-thread-in-group") {
@@ -1907,6 +1917,84 @@ function OpenCommandPaletteDialog(props: {
         await startScratchThread(scratchTargetEnvironmentId);
       },
     });
+  }
+
+  if (activePopoutWindow !== undefined) {
+    actionItems.push({
+      kind: "action",
+      value: "action:snooze-popout-window",
+      searchTerms: ["snooze", "window", "hide", "close", "popout", "pop out", "sleep"],
+      title: gt`Snooze window`,
+      description: gt`Close this window and keep its threads in Popped out`,
+      icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        snoozePopoutByKey(activePopoutWindow.key);
+      },
+    });
+  }
+
+  if (snoozedPopouts.length > 0) {
+    const snoozedEntries: Array<{
+      readonly label: string;
+      readonly item: CommandPaletteActionItem;
+    }> = snoozedPopouts.map((entry) => {
+      if (entry.kind === "group") {
+        const label = formatGroupPopoutLabel(entry.groups);
+        return {
+          label,
+          item: {
+            kind: "action",
+            value: `action:wake-snoozed-popout:${entry.key}`,
+            searchTerms: ["open", "wake", "unsnooze", "snoozed", "popped out", "window", label],
+            title: label,
+            description: gt`Snoozed group window`,
+            icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+            run: async () => {
+              wakeSnoozedGroupPopout(entry.key, { m: messages });
+            },
+          },
+        };
+      }
+      const shell = readThreadShell(entry.threadRef);
+      const title = shell?.title ?? gt`Thread`;
+      return {
+        label: title,
+        item: {
+          kind: "action",
+          value: `action:wake-snoozed-popout:${entry.key}`,
+          searchTerms: ["open", "wake", "unsnooze", "snoozed", "popped out", "window", title],
+          title,
+          description: gt`Snoozed thread window`,
+          icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+          run: async () => {
+            wakeSnoozedThreadPopout(entry.threadRef, messages);
+          },
+        },
+      };
+    });
+    if (snoozedEntries.length === 1) {
+      const only = snoozedEntries[0]!;
+      actionItems.push({
+        ...only.item,
+        title: gt`Open snoozed window: ${{ name: only.label }}`,
+      });
+    } else {
+      actionItems.push({
+        kind: "submenu",
+        value: "action:open-snoozed-windows",
+        searchTerms: ["open", "wake", "unsnooze", "snoozed", "popped out", "window"],
+        title: gt`Open snoozed window...`,
+        icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+        addonIcon: <MoonIcon className={ADDON_ICON_CLASS} />,
+        groups: [
+          {
+            value: "snoozed-windows",
+            label: gt`Snoozed windows`,
+            items: snoozedEntries.map(({ item }) => item),
+          },
+        ],
+      });
+    }
   }
 
   if (triageEnvironmentId !== null && canTriage) {

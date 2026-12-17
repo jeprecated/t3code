@@ -6735,6 +6735,13 @@
   "abd95723403df0ca": ["Nouveau fil dans ", ["project"]],
   "7ad1ff3a368cfe88": "Nouveau fil dans...",
   "571ffaa4bc0b1432": "Nouveau fil sans projet",
+  "48c361b2a659bf0a": "Reporter la fenêtre",
+  "eb0e3c8812c54079": "Fermer cette fenêtre tout en gardant ses fils dans Détachés",
+  "551e8f47f182fef1": "Fenêtre de groupe reportée",
+  "1ca2fe49e82ac623": "Fenêtre de fil reportée",
+  "c5f2caa8ae0169bc": ["Ouvrir la fenêtre reportée : ", ["name"]],
+  "c054f9ac41349e4e": "Ouvrir une fenêtre reportée...",
+  "2a4f0f528cbea810": "Fenêtres reportées",
   "9a9813c9ac981d18": "Trier un ticket",
   "e11e974339bb75ad": "Un agent examine un problème de T3 Code et vous aide à ouvrir un ticket",
   "f6386ab1adfc0f0a": "Rechercher dans le fil actuel",
@@ -8095,6 +8102,13 @@
   "c14ef1651db95d7f": "Ouvrir le fil",
   "c23ecc6b1bc89ff8": ["Afficher/masquer la barre latérale du groupe (", ["shortcut"], ")"],
   "71fcf6af1db8af7d": "Aucun fil sélectionné",
+  "a323ac1f74d049f5": [
+    "Ce fil est dans la fenêtre reportée ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "9484b997a422a989": [
     "Ce fil est ouvert dans la fenêtre ",
     {
@@ -8103,6 +8117,7 @@
     }
   ],
   "3e526541b5087c06": "Ramener le groupe ici",
+  "22ef5799787aff5d": "Ouvrir la fenêtre",
   "70bdebaa3d291d3b": "Fil indisponible",
   "f3de0e2fedbaace6": "Impossible de charger ce fil",
   "a351ebbdcf1a3f7a": "Ce fil se trouve dans un environnement auquel cette app n’est pas connectée.",
@@ -21667,12 +21682,16 @@
   "4845d80ee1fe19a3": "Jusqu’à résolution",
   "8ecce321b138f497": "Pendant 1 heure",
   "ade891d044b9530c": "Jusqu’à demain",
+  "12f29c4337365582": "Ouvrir la fenêtre",
   "2f853f8d46b7287a": "Show window",
   "e723dea9d132c20c": "Return group here",
   "a24cc16325f1a942": "Return all groups in window",
   "a62f0409765e0636": "Return thread here",
   "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Fenêtre reportée",
+  "a8e4cca7341ff5dd": ["Reporter la fenêtre ", ["name"]],
   "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Reporter la fenêtre ", ["title"]],
   "460decc98cf1e623": "Return thread to main window",
   "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", a besoin de vous",
@@ -21696,6 +21715,7 @@
   "0a792febe10b2466": "Tout renvoyer vers la fenêtre principale",
   "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nouveau fil dans le groupe",
+  "487153d23f9c0188": "Reporter la fenêtre",
   "14fdf7f8bff6ac85": "Détacher dans une fenêtre",
   "2cc2fbc252984d91": "Déplacer vers la fenêtre",
   "b91b15d9e74b590c": "Ajouter à la fenêtre",
@@ -23518,6 +23538,13 @@
   "d1f5354a78226035": "Ce fil est dans sa propre fenêtre",
   "5402e07b7c8c30ac": "Revenir à la fenêtre du groupe",
   "8f854df0cff4fba4": "Ramener ici",
+  "a8b65c9e8f9515b3": [
+    "Ce brouillon est dans la fenêtre reportée ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b13e9cb647d5fb6a": [
     "Ce brouillon est ouvert dans la fenêtre ",
     {
@@ -23526,6 +23553,7 @@
     }
   ],
   "42b160509203f90d": "Afficher la fenêtre",
+  "db5ca4f8bad18fad": "La fenêtre de ce fil est reportée",
   "4e4aef4304d3d46b": "Revenir à la fenêtre principale",
   "fdce7a834dd0dc4e": "Détacher dans une fenêtre",
   "1fc9a5b50f2757e7": "Impossible d’ouvrir la fenêtre du fil",

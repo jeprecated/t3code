@@ -6687,6 +6687,13 @@
   "abd95723403df0ca": ["Nuevo hilo en ", ["project"]],
   "7ad1ff3a368cfe88": "Nuevo hilo en...",
   "571ffaa4bc0b1432": "Nuevo hilo sin proyecto",
+  "48c361b2a659bf0a": "Posponer ventana",
+  "eb0e3c8812c54079": "Cierra esta ventana y mantiene sus hilos en Ventanas separadas",
+  "551e8f47f182fef1": "Ventana de grupo pospuesta",
+  "1ca2fe49e82ac623": "Ventana de hilo pospuesta",
+  "c5f2caa8ae0169bc": ["Abrir ventana pospuesta: ", ["name"]],
+  "c054f9ac41349e4e": "Abrir ventana pospuesta...",
+  "2a4f0f528cbea810": "Ventanas pospuestas",
   "9a9813c9ac981d18": "Analizar un problema",
   "e11e974339bb75ad": "Un agente investiga un problema de T3 Code y te ayuda a abrir una issue",
   "f6386ab1adfc0f0a": "Buscar en el hilo actual",
@@ -8048,6 +8055,13 @@
   "c14ef1651db95d7f": "Abrir hilo",
   "c23ecc6b1bc89ff8": ["Mostrar u ocultar la barra lateral del grupo (", ["shortcut"], ")"],
   "71fcf6af1db8af7d": "Ningún hilo seleccionado",
+  "a323ac1f74d049f5": [
+    "Este hilo está en la ventana pospuesta de ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "9484b997a422a989": [
     "Este hilo está abierto en la ventana de ",
     {
@@ -8056,6 +8070,7 @@
     }
   ],
   "3e526541b5087c06": "Traer grupo aquí",
+  "22ef5799787aff5d": "Abrir ventana",
   "70bdebaa3d291d3b": "Hilo no disponible",
   "f3de0e2fedbaace6": "No se pudo cargar este hilo",
   "a351ebbdcf1a3f7a": "Este hilo está en un entorno al que esta app no está conectada.",
@@ -21546,12 +21561,16 @@
   "4845d80ee1fe19a3": "Hasta que se resuelva",
   "8ecce321b138f497": "Durante 1 hora",
   "ade891d044b9530c": "Hasta mañana",
+  "12f29c4337365582": "Abrir ventana",
   "2f853f8d46b7287a": "Show window",
   "e723dea9d132c20c": "Return group here",
   "a24cc16325f1a942": "Return all groups in window",
   "a62f0409765e0636": "Return thread here",
   "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Ventana pospuesta",
+  "a8e4cca7341ff5dd": ["Posponer ventana ", ["name"]],
   "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Posponer ventana ", ["title"]],
   "460decc98cf1e623": "Return thread to main window",
   "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", te necesita",
@@ -21575,6 +21594,7 @@
   "0a792febe10b2466": "Devolver todo a la ventana principal",
   "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Nuevo hilo en el grupo",
+  "487153d23f9c0188": "Posponer ventana",
   "14fdf7f8bff6ac85": "Abrir en ventana independiente",
   "2cc2fbc252984d91": "Mover a ventana",
   "b91b15d9e74b590c": "Añadir a ventana",
@@ -23410,6 +23430,13 @@
   "d1f5354a78226035": "Este hilo está en su propia ventana",
   "5402e07b7c8c30ac": "Volver a la ventana del grupo",
   "8f854df0cff4fba4": "Traer de vuelta aquí",
+  "a8b65c9e8f9515b3": [
+    "Este borrador está en la ventana pospuesta de ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b13e9cb647d5fb6a": [
     "Este borrador está abierto en la ventana de ",
     {
@@ -23418,6 +23445,7 @@
     }
   ],
   "42b160509203f90d": "Mostrar ventana",
+  "db5ca4f8bad18fad": "La ventana de este hilo está pospuesta",
   "4e4aef4304d3d46b": "Volver a la ventana principal",
   "fdce7a834dd0dc4e": "Abrir en ventana independiente",
   "1fc9a5b50f2757e7": "No se pudo abrir la ventana del hilo",

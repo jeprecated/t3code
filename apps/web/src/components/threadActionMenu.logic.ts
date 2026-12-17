@@ -6,6 +6,7 @@ import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "snooze-window"
   | "popout"
   | "popout-group"
   | "new-thread-on-branch"
@@ -113,6 +114,8 @@ export interface ThreadActionMenuState {
   /** Labs pop-out windows are on, or the thread's group has a window to return from. */
   readonly canPopoutGroup?: boolean;
   readonly isGroupPoppedOut?: boolean;
+  /** True when the thread header is rendered inside an open pop-out window that can be snoozed. */
+  readonly canSnoozeWindow?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
@@ -170,6 +173,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "find",
     "organize",
     "hand-off",
+    "snooze-window",
     "popout",
     "popout-group",
     "new-thread-on-branch",
@@ -538,6 +542,15 @@ export function buildThreadActionMenuItems(
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     // The way back leads a popped-out thread's menu.
+    ...(state.canSnoozeWindow
+      ? [
+          {
+            id: "snooze-window" as const,
+            label: resolve(msg("Snooze window")),
+            icon: "moon",
+          },
+        ]
+      : []),
     ...(state.canPopout && state.isPoppedOut
       ? [
           {

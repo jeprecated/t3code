@@ -46,8 +46,10 @@ import {
 } from "../threadPopoutActions";
 import {
   findGroupPopout,
+  findPopoutByWindow,
   isGroupPoppedOut,
   isSingleThreadPoppedOut,
+  snoozePopoutByKey,
   threadPopoutsSupported,
 } from "../threadPopoutStore";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -169,11 +171,16 @@ export function useThreadActionMenu(input: {
     const wasPoppedOut = isSingleThreadPoppedOut(threadRef);
     const threadGroup = thread.group ?? null;
     const wasGroupPoppedOut = threadGroup !== null && isGroupPoppedOut(threadGroup.id);
+    const activePopoutWindow =
+      ownerWindow !== undefined && typeof window !== "undefined" && ownerWindow !== window
+        ? findPopoutByWindow(ownerWindow)
+        : undefined;
     const items = buildThreadActionMenuItems(
       {
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
         canTriage: threadTriagePermitted(threadRef.environmentId),
         canFind: onFind !== undefined,
+        canSnoozeWindow: activePopoutWindow !== undefined,
         // With Labs off, an open window still offers its way back.
         canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
         isPoppedOut: wasPoppedOut,
@@ -265,6 +272,9 @@ export function useThreadActionMenu(input: {
           return;
         case "find":
           onFind?.(threadRef);
+          return;
+        case "snooze-window":
+          if (activePopoutWindow) snoozePopoutByKey(activePopoutWindow.key);
           return;
         case "popout":
           if (!wasPoppedOut) {

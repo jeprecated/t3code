@@ -1,4 +1,4 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   EnvironmentId,
   ThreadGroup,
@@ -26,6 +26,7 @@ const PersistedThreadPopoutSchema = Schema.Struct({
   kind: Schema.Literal("thread"),
   environmentId: EnvironmentId,
   threadId: ThreadId,
+  snoozed: Schema.optionalKey(Schema.Boolean),
 });
 
 const PersistedGroupPopoutSchema = Schema.Struct({
@@ -39,6 +40,7 @@ const PersistedGroupPopoutSchema = Schema.Struct({
     }),
   ),
   activeDraftId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  snoozed: Schema.optionalKey(Schema.Boolean),
 });
 
 const PersistedPopoutWindowSchema = Schema.Union([
@@ -94,12 +96,41 @@ export interface GroupThreadPopout extends PopoutWindowBase {
 
 export type ThreadPopout = SingleThreadPopout | GroupThreadPopout;
 
+/** A single-thread pop-out whose native window is closed while keeping the thread popped out. */
+export interface SnoozedSingleThreadPopout {
+  readonly kind: "thread";
+  readonly key: string;
+  readonly threadRef: ScopedThreadRef;
+}
+
+/** A group pop-out whose native window is closed while keeping its groups popped out. */
+export interface SnoozedGroupThreadPopout {
+  readonly kind: "group";
+  readonly key: string;
+  readonly groups: ReadonlyArray<ThreadGroup>;
+  readonly activeTarget: GroupPopoutTarget | null;
+  /** Preserved across restarts when the active target was an unsent draft. */
+  readonly activeDraftId?: DraftId | null | undefined;
+  readonly groupByGroups: boolean;
+}
+
+export type SnoozedPopout = SnoozedSingleThreadPopout | SnoozedGroupThreadPopout;
+export type AnySingleThreadPopout = SingleThreadPopout | SnoozedSingleThreadPopout;
+export type AnyGroupThreadPopout = GroupThreadPopout | SnoozedGroupThreadPopout;
+export type AnyThreadPopout = ThreadPopout | SnoozedPopout;
+
+export function isSnoozedPopout(popout: AnyThreadPopout): popout is SnoozedPopout {
+  return !("window" in popout);
+}
+
 /**
  * Threads and thread groups shown in their own window, drawn into an empty document via a React
  * portal. Desktop only: Chromium freezes covered browser pages, which would freeze their pop-outs.
  */
 export const useThreadPopoutStore = create<{
   readonly popouts: ReadonlyArray<ThreadPopout>;
+  /** Pop-out windows whose native windows are closed while keeping their threads/groups popped out. */
+  readonly snoozedPopouts: ReadonlyArray<SnoozedPopout>;
   /** Saved pop-out windows waiting for their threads or groups to arrive after a restart. */
   readonly pendingRestore: ReadonlyArray<PersistedPopoutWindow>;
   /**
@@ -109,7 +140,13 @@ export const useThreadPopoutStore = create<{
   readonly citations: Readonly<Record<string, ThreadPopoutCitation>>;
   /** The pop-out the user last worked in, by popout key; null when that is the main window. */
   readonly workingKey: string | null;
-}>(() => ({ popouts: [], pendingRestore: [], citations: {}, workingKey: null }));
+}>(() => ({
+  popouts: [],
+  snoozedPopouts: [],
+  pendingRestore: [],
+  citations: {},
+  workingKey: null,
+}));
 
 export interface ThreadPopoutCitation {
   readonly citation: AssistantCitation;
@@ -159,12 +196,12 @@ function nextGroupPopoutKey(): string {
   return `thread-groups:${openedGroupPopouts}`;
 }
 
-export function activePopoutThreadRef(popout: ThreadPopout): ScopedThreadRef | null {
+export function activePopoutThreadRef(popout: AnyThreadPopout): ScopedThreadRef | null {
   if (popout.kind === "thread") return popout.threadRef;
   return popout.activeTarget?.threadRef ?? null;
 }
 
-export function activePopoutThreadKey(popout: ThreadPopout): string | null {
+export function activePopoutThreadKey(popout: AnyThreadPopout): string | null {
   const ref = activePopoutThreadRef(popout);
   return ref === null ? null : scopedThreadKey(ref);
 }
@@ -228,10 +265,22 @@ export function findSingleThreadPopout(threadRef: ScopedThreadRef): SingleThread
     );
 }
 
-function selectThreadPopout(
-  popouts: ReadonlyArray<ThreadPopout>,
+export function findSnoozedSingleThreadPopout(
+  threadRef: ScopedThreadRef,
+): SnoozedSingleThreadPopout | undefined {
+  const key = scopedThreadKey(threadRef);
+  return useThreadPopoutStore
+    .getState()
+    .snoozedPopouts.find(
+      (popout): popout is SnoozedSingleThreadPopout =>
+        popout.kind === "thread" && popout.key === key,
+    );
+}
+
+function selectThreadPopout<TPopout extends AnyThreadPopout>(
+  popouts: ReadonlyArray<TPopout>,
   key: string | null,
-): ThreadPopout | undefined {
+): TPopout | undefined {
   if (key === null) return undefined;
   // A standalone thread pop-out takes precedence when a group pop-out also points at that thread.
   const single = popouts.find((popout) => popout.kind === "thread" && popout.key === key);
@@ -248,6 +297,22 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined 
   return selectThreadPopout(useThreadPopoutStore.getState().popouts, scopedThreadKey(threadRef));
 }
 
+function selectAnyThreadPopout(
+  state: {
+    readonly popouts: ReadonlyArray<ThreadPopout>;
+    readonly snoozedPopouts: ReadonlyArray<SnoozedPopout>;
+  },
+  key: string | null,
+): AnyThreadPopout | undefined {
+  if (key === null) return undefined;
+  // Prefer a standalone pop-out (live or snoozed) over a group pop-out pointing at that thread.
+  const single =
+    state.popouts.find((popout) => popout.kind === "thread" && popout.key === key) ??
+    state.snoozedPopouts.find((popout) => popout.kind === "thread" && popout.key === key);
+  if (single) return single;
+  return selectThreadPopout(state.popouts, key) ?? selectThreadPopout(state.snoozedPopouts, key);
+}
+
 export function findGroupPopout(groupId: string): GroupThreadPopout | undefined {
   return useThreadPopoutStore
     .getState()
@@ -255,6 +320,19 @@ export function findGroupPopout(groupId: string): GroupThreadPopout | undefined 
       (popout): popout is GroupThreadPopout =>
         popout.kind === "group" && popout.groups.some((group) => group.id === groupId),
     );
+}
+
+export function findSnoozedGroupPopout(groupId: string): SnoozedGroupThreadPopout | undefined {
+  return useThreadPopoutStore
+    .getState()
+    .snoozedPopouts.find(
+      (popout): popout is SnoozedGroupThreadPopout =>
+        popout.kind === "group" && popout.groups.some((group) => group.id === groupId),
+    );
+}
+
+export function findAnyGroupPopout(groupId: string): AnyGroupThreadPopout | undefined {
+  return findGroupPopout(groupId) ?? findSnoozedGroupPopout(groupId);
 }
 
 export function findGroupPopoutByKey(popoutKey: string): GroupThreadPopout | undefined {
@@ -265,45 +343,74 @@ export function findGroupPopoutByKey(popoutKey: string): GroupThreadPopout | und
     );
 }
 
-export function useThreadPopout(threadRef: ScopedThreadRef | null): ThreadPopout | undefined {
+export function findSnoozedGroupPopoutByKey(
+  popoutKey: string,
+): SnoozedGroupThreadPopout | undefined {
+  return useThreadPopoutStore
+    .getState()
+    .snoozedPopouts.find(
+      (popout): popout is SnoozedGroupThreadPopout =>
+        popout.kind === "group" && popout.key === popoutKey,
+    );
+}
+
+export function findAnyGroupPopoutByKey(popoutKey: string): AnyGroupThreadPopout | undefined {
+  return findGroupPopoutByKey(popoutKey) ?? findSnoozedGroupPopoutByKey(popoutKey);
+}
+
+export function useThreadPopout(threadRef: ScopedThreadRef | null): AnyThreadPopout | undefined {
   const key = threadRef === null ? null : scopedThreadKey(threadRef);
-  return useThreadPopoutStore((state) => selectThreadPopout(state.popouts, key));
+  return useThreadPopoutStore((state) => selectAnyThreadPopout(state, key));
 }
 
 export function useSingleThreadPopout(
   threadRef: ScopedThreadRef | null,
-): SingleThreadPopout | undefined {
+): AnySingleThreadPopout | undefined {
   const key = threadRef === null ? null : scopedThreadKey(threadRef);
   return useThreadPopoutStore((state) =>
     key === null
       ? undefined
-      : state.popouts.find(
+      : (state.popouts.find(
           (popout): popout is SingleThreadPopout => popout.kind === "thread" && popout.key === key,
-        ),
+        ) ??
+        state.snoozedPopouts.find(
+          (popout): popout is SnoozedSingleThreadPopout =>
+            popout.kind === "thread" && popout.key === key,
+        )),
   );
 }
 
-export function useGroupPopout(groupId: string | null): GroupThreadPopout | undefined {
+export function useGroupPopout(groupId: string | null): AnyGroupThreadPopout | undefined {
   return useThreadPopoutStore((state) =>
     groupId === null
       ? undefined
-      : state.popouts.find(
+      : (state.popouts.find(
           (popout): popout is GroupThreadPopout =>
             popout.kind === "group" && popout.groups.some((group) => group.id === groupId),
-        ),
+        ) ??
+        state.snoozedPopouts.find(
+          (popout): popout is SnoozedGroupThreadPopout =>
+            popout.kind === "group" && popout.groups.some((group) => group.id === groupId),
+        )),
   );
 }
 
-export function useDraftPopout(draftId: DraftId | null): GroupThreadPopout | undefined {
+export function useDraftPopout(draftId: DraftId | null): AnyGroupThreadPopout | undefined {
   return useThreadPopoutStore((state) =>
     draftId === null
       ? undefined
-      : state.popouts.find(
+      : (state.popouts.find(
           (popout): popout is GroupThreadPopout =>
             popout.kind === "group" &&
             popout.activeTarget?.kind === "draft" &&
             popout.activeTarget.draftId === draftId,
-        ),
+        ) ??
+        state.snoozedPopouts.find(
+          (popout): popout is SnoozedGroupThreadPopout =>
+            popout.kind === "group" &&
+            ((popout.activeTarget?.kind === "draft" && popout.activeTarget.draftId === draftId) ||
+              popout.activeDraftId === draftId),
+        )),
   );
 }
 
@@ -359,14 +466,22 @@ function watchMainWindowUnload(): void {
   window.addEventListener("pagehide", markUnloading);
 }
 
-function serializePopout(popout: ThreadPopout): PersistedPopoutWindow {
+function serializePopout(popout: AnyThreadPopout): PersistedPopoutWindow {
+  const snoozed = isSnoozedPopout(popout);
   if (popout.kind === "thread") {
     return {
       kind: "thread",
       environmentId: popout.threadRef.environmentId,
       threadId: popout.threadRef.threadId,
+      ...(snoozed ? { snoozed: true } : {}),
     };
   }
+  const activeDraftId =
+    popout.activeTarget?.kind === "draft"
+      ? popout.activeTarget.draftId
+      : snoozed
+        ? (popout.activeDraftId ?? null)
+        : null;
   return {
     kind: "group",
     groups: popout.groups,
@@ -378,17 +493,64 @@ function serializePopout(popout: ThreadPopout): PersistedPopoutWindow {
             threadId: popout.activeTarget.threadRef.threadId,
           }
         : null,
-    ...(popout.activeTarget?.kind === "draft"
-      ? { activeDraftId: popout.activeTarget.draftId }
-      : {}),
+    ...(activeDraftId !== null ? { activeDraftId } : {}),
+    ...(snoozed ? { snoozed: true } : {}),
   };
 }
 
-function dedupePendingRestore(
+function toSnoozedPopout(popout: ThreadPopout): SnoozedPopout {
+  if (popout.kind === "thread") {
+    return {
+      kind: "thread",
+      key: popout.key,
+      threadRef: popout.threadRef,
+    };
+  }
+  return {
+    kind: "group",
+    key: popout.key,
+    groups: popout.groups,
+    activeTarget: popout.activeTarget,
+    ...(popout.activeTarget?.kind === "draft"
+      ? { activeDraftId: popout.activeTarget.draftId }
+      : {}),
+    groupByGroups: popout.groupByGroups,
+  };
+}
+
+function hydrateSnoozedPopout(entry: PersistedPopoutWindow): SnoozedPopout {
+  if (entry.kind === "thread") {
+    const threadRef = scopeThreadRef(entry.environmentId, entry.threadId);
+    return {
+      kind: "thread",
+      key: scopedThreadKey(threadRef),
+      threadRef,
+    };
+  }
+  return {
+    kind: "group",
+    key: nextGroupPopoutKey(),
+    groups: entry.groups,
+    activeTarget:
+      entry.activeThread !== null
+        ? {
+            kind: "server",
+            threadRef: scopeThreadRef(
+              entry.activeThread.environmentId,
+              entry.activeThread.threadId,
+            ),
+          }
+        : null,
+    ...(entry.activeDraftId ? { activeDraftId: entry.activeDraftId as DraftId } : {}),
+    groupByGroups: entry.groupByGroups,
+  };
+}
+
+function dedupeSnoozedPopouts(
   popouts: ReadonlyArray<ThreadPopout>,
-  pending: ReadonlyArray<PersistedPopoutWindow>,
-): ReadonlyArray<PersistedPopoutWindow> {
-  if (pending.length === 0) return pending;
+  snoozed: ReadonlyArray<SnoozedPopout>,
+): ReadonlyArray<SnoozedPopout> {
+  if (snoozed.length === 0) return snoozed;
   const openSingleKeys = new Set<string>();
   const openGroupIds = new Set<string>();
   for (const popout of popouts) {
@@ -398,6 +560,38 @@ function dedupePendingRestore(
       for (const group of popout.groups) openGroupIds.add(group.id);
     }
   }
+  const result: SnoozedPopout[] = [];
+  for (const entry of snoozed) {
+    if (entry.kind === "thread") {
+      if (!openSingleKeys.has(entry.key)) result.push(entry);
+      continue;
+    }
+    const remainingGroups = entry.groups.filter((group) => !openGroupIds.has(group.id));
+    if (remainingGroups.length === 0) continue;
+    result.push(
+      remainingGroups.length === entry.groups.length
+        ? entry
+        : { ...entry, groups: remainingGroups },
+    );
+  }
+  return result;
+}
+
+function dedupePendingRestore(
+  popouts: ReadonlyArray<ThreadPopout>,
+  pending: ReadonlyArray<PersistedPopoutWindow>,
+  snoozed: ReadonlyArray<SnoozedPopout> = [],
+): ReadonlyArray<PersistedPopoutWindow> {
+  if (pending.length === 0) return pending;
+  const claimedSingleKeys = new Set<string>();
+  const claimedGroupIds = new Set<string>();
+  for (const popout of [...popouts, ...snoozed]) {
+    if (popout.kind === "thread") {
+      claimedSingleKeys.add(scopedThreadKey(popout.threadRef));
+    } else {
+      for (const group of popout.groups) claimedGroupIds.add(group.id);
+    }
+  }
   const result: PersistedPopoutWindow[] = [];
   for (const entry of pending) {
     if (entry.kind === "thread") {
@@ -405,10 +599,10 @@ function dedupePendingRestore(
         environmentId: entry.environmentId,
         threadId: entry.threadId,
       });
-      if (!openSingleKeys.has(key)) result.push(entry);
+      if (!claimedSingleKeys.has(key)) result.push(entry);
       continue;
     }
-    const remainingGroups = entry.groups.filter((group) => !openGroupIds.has(group.id));
+    const remainingGroups = entry.groups.filter((group) => !claimedGroupIds.has(group.id));
     if (remainingGroups.length === 0) continue;
     result.push(
       remainingGroups.length === entry.groups.length
@@ -431,10 +625,12 @@ let lastPersistedSnapshot: string | null = null;
 
 function syncPersistedPopouts(): void {
   if (!canPersistPopoutWindows()) return;
-  const { popouts, pendingRestore } = useThreadPopoutStore.getState();
+  const { popouts, snoozedPopouts, pendingRestore } = useThreadPopoutStore.getState();
+  const activeSnoozed = dedupeSnoozedPopouts(popouts, snoozedPopouts);
   const entries = [
     ...popouts.map(serializePopout),
-    ...dedupePendingRestore(popouts, pendingRestore),
+    ...activeSnoozed.map(serializePopout),
+    ...dedupePendingRestore(popouts, pendingRestore, activeSnoozed),
   ];
   const serialized = JSON.stringify(entries);
   if (serialized === lastPersistedSnapshot) return;
@@ -483,13 +679,25 @@ export function readPersistedPopouts(): ReadonlyArray<PersistedPopoutWindow> {
   }
 }
 
-/** Loads saved pop-out windows into `pendingRestore` on desktop startup. */
+/** Loads saved pop-out windows into `pendingRestore` and `snoozedPopouts` on desktop startup. */
 export function hydratePendingPopoutRestores(): ReadonlyArray<PersistedPopoutWindow> {
   watchMainWindowUnload();
   const persisted = readPersistedPopouts();
-  const deduped = dedupePendingRestore(useThreadPopoutStore.getState().popouts, persisted);
-  useThreadPopoutStore.setState({ pendingRestore: deduped });
-  return deduped;
+  const { popouts } = useThreadPopoutStore.getState();
+  const hydratedSnoozed = dedupeSnoozedPopouts(
+    popouts,
+    persisted.filter((entry) => entry.snoozed === true).map(hydrateSnoozedPopout),
+  );
+  const dedupedPending = dedupePendingRestore(
+    popouts,
+    persisted.filter((entry) => entry.snoozed !== true),
+    hydratedSnoozed,
+  );
+  useThreadPopoutStore.setState({
+    snoozedPopouts: hydratedSnoozed,
+    pendingRestore: dedupedPending,
+  });
+  return dedupedPending;
 }
 
 /** Removes a restored or obsolete saved entry from `pendingRestore` and updates storage. */
@@ -505,7 +713,7 @@ export function settlePendingPopoutRestore(entry: PersistedPopoutWindow): void {
 export function clearPersistedPopouts(): void {
   lastPersistedSnapshot = null;
   unloadingMainWindow = false;
-  useThreadPopoutStore.setState({ pendingRestore: [] });
+  useThreadPopoutStore.setState({ pendingRestore: [], snoozedPopouts: [] });
   try {
     removeLocalStorageItem(POPOUT_WINDOWS_STORAGE_KEY);
   } catch {
@@ -514,15 +722,20 @@ export function clearPersistedPopouts(): void {
 }
 
 export function isThreadPoppedOut(threadRef: ScopedThreadRef): boolean {
-  return findThreadPopout(threadRef) !== undefined;
+  return (
+    selectAnyThreadPopout(useThreadPopoutStore.getState(), scopedThreadKey(threadRef)) !== undefined
+  );
 }
 
 export function isSingleThreadPoppedOut(threadRef: ScopedThreadRef): boolean {
-  return findSingleThreadPopout(threadRef) !== undefined;
+  return (
+    findSingleThreadPopout(threadRef) !== undefined ||
+    findSnoozedSingleThreadPopout(threadRef) !== undefined
+  );
 }
 
 export function isGroupPoppedOut(groupId: string): boolean {
-  return findGroupPopout(groupId) !== undefined;
+  return findAnyGroupPopout(groupId) !== undefined;
 }
 
 /** The window that shows the thread, if it is currently hosted in a pop-out. */
@@ -796,8 +1009,9 @@ export function revealGroupPopoutByKey(popoutKey: string, target?: GroupPopoutTa
 }
 
 /**
- * Adds `group` to an existing group pop-out window (moving it atomically from any other group
- * pop-out that currently owns it). Returns false if `popoutKey` is no longer open.
+ * Adds `group` to an existing open or snoozed group pop-out window (moving it atomically from any
+ * other open or snoozed group pop-out that currently owns it). Returns false if `popoutKey` is not
+ * found.
  */
 export function addGroupToPopout(
   popoutKey: string,
@@ -807,17 +1021,33 @@ export function addGroupToPopout(
     readonly sourceNextTarget?: GroupPopoutTarget | null | undefined;
   },
 ): boolean {
-  const dest = findGroupPopoutByKey(popoutKey);
+  const dest = findAnyGroupPopoutByKey(popoutKey);
   if (!dest) return false;
   if (dest.groups.some((entry) => entry.id === group.id)) {
-    if (options?.target !== undefined) setGroupPopoutTarget(dest.key, options.target);
-    void globalThis.window?.desktopBridge?.revealThreadPopout(dest.name);
+    if (!isSnoozedPopout(dest)) {
+      if (options?.target !== undefined) setGroupPopoutTarget(dest.key, options.target);
+      void globalThis.window?.desktopBridge?.revealThreadPopout(dest.name);
+    } else if (options?.target !== undefined) {
+      useThreadPopoutStore.setState((state) => ({
+        snoozedPopouts: state.snoozedPopouts.map((entry) =>
+          entry.kind === "group" && entry.key === dest.key
+            ? {
+                ...entry,
+                activeTarget: options.target ?? null,
+                activeDraftId: options.target?.kind === "draft" ? options.target.draftId : null,
+              }
+            : entry,
+        ),
+      }));
+      syncPersistedPopouts();
+    }
     return true;
   }
   openingGroupCancel.get(group.id)?.();
   let closingSource: GroupThreadPopout | null = null;
   useThreadPopoutStore.setState((state) => {
     const nextPopouts: ThreadPopout[] = [];
+    const nextSnoozed: SnoozedPopout[] = [];
     let removedSourceKey: string | null = null;
     for (const popout of state.popouts) {
       if (popout.kind === "group" && popout.key === popoutKey) {
@@ -848,9 +1078,47 @@ export function addGroupToPopout(
       }
       nextPopouts.push(popout);
     }
+    for (const entry of state.snoozedPopouts) {
+      if (entry.kind === "group" && entry.key === popoutKey) {
+        const nextActiveTarget =
+          options?.target !== undefined ? options.target : entry.activeTarget;
+        nextSnoozed.push({
+          ...entry,
+          groups: [...entry.groups, group],
+          activeTarget: nextActiveTarget,
+          activeDraftId:
+            nextActiveTarget?.kind === "draft"
+              ? nextActiveTarget.draftId
+              : options?.target !== undefined
+                ? null
+                : entry.activeDraftId,
+        });
+        continue;
+      }
+      if (entry.kind === "group" && entry.groups.some((candidate) => candidate.id === group.id)) {
+        const remaining = entry.groups.filter((candidate) => candidate.id !== group.id);
+        if (remaining.length === 0) continue;
+        const nextActiveTarget =
+          options?.sourceNextTarget !== undefined ? options.sourceNextTarget : entry.activeTarget;
+        nextSnoozed.push({
+          ...entry,
+          groups: remaining,
+          activeTarget: nextActiveTarget,
+          activeDraftId:
+            nextActiveTarget?.kind === "draft"
+              ? nextActiveTarget.draftId
+              : options?.sourceNextTarget !== undefined
+                ? null
+                : entry.activeDraftId,
+        });
+        continue;
+      }
+      nextSnoozed.push(entry);
+    }
     return {
       popouts: nextPopouts,
-      pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore),
+      snoozedPopouts: nextSnoozed,
+      pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore, nextSnoozed),
       citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
       workingKey: state.workingKey === removedSourceKey ? null : state.workingKey,
     };
@@ -861,23 +1129,46 @@ export function addGroupToPopout(
     sourceToClose.stopMirroringStyles();
     sourceToClose.window.close();
   }
-  void globalThis.window?.desktopBridge?.revealThreadPopout(dest.name);
+  if (!isSnoozedPopout(dest)) {
+    void globalThis.window?.desktopBridge?.revealThreadPopout(dest.name);
+  }
   return true;
 }
 
 /**
- * Removes `groupId` from the group pop-out window `popoutKey`. Closes the window if `groupId`
- * was its last group; otherwise keeps the window open with its remaining groups.
+ * Removes `groupId` from the open or snoozed group pop-out window `popoutKey`. Closes/drops the
+ * window if `groupId` was its last group; otherwise keeps the window with its remaining groups.
  */
 export function removeGroupFromPopout(
   popoutKey: string,
   groupId: string,
   nextTarget?: GroupPopoutTarget | null,
 ): void {
-  const popout = findGroupPopoutByKey(popoutKey);
+  const popout = findAnyGroupPopoutByKey(popoutKey);
   if (!popout || !popout.groups.some((entry) => entry.id === groupId)) return;
   if (popout.groups.length <= 1) {
-    closePopoutByKey(popout.key);
+    closeGroupPopoutWindow(popout.key);
+    return;
+  }
+  if (isSnoozedPopout(popout)) {
+    useThreadPopoutStore.setState((state) => ({
+      snoozedPopouts: state.snoozedPopouts.map((entry) => {
+        if (entry.kind !== "group" || entry.key !== popoutKey) return entry;
+        const nextActiveTarget = nextTarget !== undefined ? nextTarget : entry.activeTarget;
+        return {
+          ...entry,
+          groups: entry.groups.filter((group) => group.id !== groupId),
+          activeTarget: nextActiveTarget,
+          activeDraftId:
+            nextActiveTarget?.kind === "draft"
+              ? nextActiveTarget.draftId
+              : nextTarget !== undefined
+                ? null
+                : entry.activeDraftId,
+        };
+      }),
+    }));
+    syncPersistedPopouts();
     return;
   }
   useThreadPopoutStore.setState((state) => {
@@ -1118,9 +1409,11 @@ async function openPopoutWindow<
     // A new window opens in front, but the user can leave it while the chat loads.
     useThreadPopoutStore.setState((state) => {
       const nextPopouts = [...state.popouts, popout];
+      const nextSnoozed = dedupeSnoozedPopouts(nextPopouts, state.snoozedPopouts);
       return {
         popouts: nextPopouts,
-        pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore),
+        snoozedPopouts: nextSnoozed,
+        pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore, nextSnoozed),
         workingKey: child.document.hasFocus() ? key : state.workingKey,
       };
     });
@@ -1255,6 +1548,57 @@ export async function openGroupPopout(
   return openGroupsPopout([group], initialTarget, loadGroupPopout);
 }
 
+/**
+ * Closes an open pop-out window while keeping its thread or groups popped out (snoozed) so they
+ * stay out of the main sidebar and can be reopened from the "Popped out" section.
+ */
+export function snoozePopoutByKey(key: string): boolean {
+  const popout = useThreadPopoutStore.getState().popouts.find((entry) => entry.key === key);
+  if (!popout) return false;
+  const snoozedEntry = toSnoozedPopout(popout);
+  useThreadPopoutStore.setState((state) => {
+    const nextPopouts = state.popouts.filter((entry) => entry !== popout);
+    const nextSnoozed = [
+      ...state.snoozedPopouts.filter((entry) => entry.key !== snoozedEntry.key),
+      snoozedEntry,
+    ];
+    return {
+      popouts: nextPopouts,
+      snoozedPopouts: nextSnoozed,
+      pendingRestore: dedupePendingRestore(nextPopouts, state.pendingRestore, nextSnoozed),
+      citations: pruneReleasedCitations(state.popouts, nextPopouts, state.citations),
+      workingKey: state.workingKey === popout.key ? null : state.workingKey,
+    };
+  });
+  syncPersistedPopouts();
+  popout.stopMirroringStyles();
+  popout.window.close();
+  return true;
+}
+
+/** Snoozes an open standalone thread pop-out window by thread reference. */
+export function snoozeThreadPopout(threadRef: ScopedThreadRef): boolean {
+  const popout = findSingleThreadPopout(threadRef);
+  return popout ? snoozePopoutByKey(popout.key) : false;
+}
+
+/** Snoozes an open group pop-out window by key. */
+export function snoozeGroupPopoutWindow(popoutKey: string): boolean {
+  const popout = findGroupPopoutByKey(popoutKey);
+  return popout ? snoozePopoutByKey(popout.key) : false;
+}
+
+function removeSnoozedPopoutByKey(key: string): void {
+  const existing = useThreadPopoutStore
+    .getState()
+    .snoozedPopouts.find((entry) => entry.key === key);
+  if (!existing) return;
+  useThreadPopoutStore.setState((state) => ({
+    snoozedPopouts: state.snoozedPopouts.filter((entry) => entry !== existing),
+  }));
+  syncPersistedPopouts();
+}
+
 function closePopoutByKey(key: string, options?: { readonly persist?: boolean }): void {
   const popout = useThreadPopoutStore.getState().popouts.find((entry) => entry.key === key);
   if (!popout) return;
@@ -1279,15 +1623,26 @@ export function closeAllThreadPopouts(): void {
   for (const popout of useThreadPopoutStore.getState().popouts) {
     closePopoutByKey(popout.key, { persist: false });
   }
+  useThreadPopoutStore.setState({ snoozedPopouts: [] });
 }
 
-/** Closes the thread's standalone pop-out window, returning it to the main window. */
+/** Closes the thread's standalone pop-out (open or snoozed), returning it to the main window. */
 export function closeThreadPopout(threadRef: ScopedThreadRef): void {
   const popout = findSingleThreadPopout(threadRef);
-  if (popout) closePopoutByKey(popout.key);
+  if (popout) {
+    closePopoutByKey(popout.key);
+    return;
+  }
+  const snoozed = findSnoozedSingleThreadPopout(threadRef);
+  if (snoozed) removeSnoozedPopoutByKey(snoozed.key);
 }
 
-/** Closes an entire group pop-out window by key, returning all of its groups to the main window. */
+/** Closes an entire group pop-out (open or snoozed) by key, returning all of its groups to the main window. */
 export function closeGroupPopoutWindow(popoutKey: string): void {
-  closePopoutByKey(popoutKey);
+  const popout = findGroupPopoutByKey(popoutKey);
+  if (popout) {
+    closePopoutByKey(popout.key);
+    return;
+  }
+  removeSnoozedPopoutByKey(popoutKey);
 }

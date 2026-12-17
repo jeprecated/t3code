@@ -44,13 +44,8 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
-import {
-  isGroupPoppedOut,
-  isThreadPoppedOut,
-  isThreadPopoutFocused,
-  revealGroupPopout,
-  revealThreadPopout,
-} from "../threadPopoutStore";
+import { revealOrWakeGroupPopout, revealOrWakeThreadPopout } from "../threadPopoutActions";
+import { isGroupPoppedOut, isThreadPoppedOut, isThreadPopoutFocused } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -224,12 +219,12 @@ export function startThreadNotifications(
       isThreadPoppedOut(threadRef) ||
       (threadGroupId !== undefined && isGroupPoppedOut(threadGroupId));
     const revealPoppedOutThread = () => {
-      if (revealThreadPopout(threadRef)) return true;
+      if (revealOrWakeThreadPopout(threadRef, m)) return true;
       const currentGroupId = registry.get(environmentThreadShells.threadShellAtom(threadRef))?.group
         ?.id;
       return (
         currentGroupId !== undefined &&
-        revealGroupPopout(currentGroupId, { kind: "server", threadRef })
+        revealOrWakeGroupPopout(currentGroupId, { kind: "server", threadRef }, m)
       );
     };
     if (

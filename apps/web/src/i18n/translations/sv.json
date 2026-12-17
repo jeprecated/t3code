@@ -6631,6 +6631,13 @@
   "abd95723403df0ca": ["Ny tråd i ", ["project"]],
   "7ad1ff3a368cfe88": "Ny tråd i...",
   "571ffaa4bc0b1432": "Ny tråd utan projekt",
+  "48c361b2a659bf0a": "Snooza fönster",
+  "eb0e3c8812c54079": "Stäng det här fönstret och behåll dess trådar i Utbrutna",
+  "551e8f47f182fef1": "Snoozat gruppfönster",
+  "1ca2fe49e82ac623": "Snoozat trådfönster",
+  "c5f2caa8ae0169bc": ["Öppna snoozat fönster: ", ["name"]],
+  "c054f9ac41349e4e": "Öppna snoozat fönster...",
+  "2a4f0f528cbea810": "Snoozade fönster",
   "9a9813c9ac981d18": "Triagera ett ärende",
   "e11e974339bb75ad": "En agent undersöker ett problem i T3 Code och hjälper till att skapa ett ärende",
   "f6386ab1adfc0f0a": "Sök i aktuell tråd",
@@ -7986,6 +7993,13 @@
   "c14ef1651db95d7f": "Öppna tråd",
   "c23ecc6b1bc89ff8": ["Växla gruppsidofält (", ["shortcut"], ")"],
   "71fcf6af1db8af7d": "Ingen tråd vald",
+  "a323ac1f74d049f5": [
+    "Den här tråden ligger i det snoozade fönstret ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "9484b997a422a989": [
     "Den här tråden är öppen i fönstret ",
     {
@@ -7994,6 +8008,7 @@
     }
   ],
   "3e526541b5087c06": "Hämta tillbaka gruppen hit",
+  "22ef5799787aff5d": "Öppna fönster",
   "70bdebaa3d291d3b": "Tråden är inte tillgänglig",
   "f3de0e2fedbaace6": "Det gick inte att läsa in den här tråden",
   "a351ebbdcf1a3f7a": "Den här tråden finns i en miljö som den här appen inte är ansluten till.",
@@ -21442,12 +21457,16 @@
   "4845d80ee1fe19a3": "Tills det släpper",
   "8ecce321b138f497": "I 1 timme",
   "ade891d044b9530c": "Till i morgon",
+  "12f29c4337365582": "Öppna fönster",
   "2f853f8d46b7287a": "Show window",
   "e723dea9d132c20c": "Return group here",
   "a24cc16325f1a942": "Return all groups in window",
   "a62f0409765e0636": "Return thread here",
   "08fbd7db3b4b2e23": "Popped out",
+  "e75ab219896d41ee": "Fönster snoozat",
+  "a8e4cca7341ff5dd": ["Snooza fönstret ", ["name"]],
   "c7efc95a86dd727b": ["Return ", ["name"], " to main window"],
+  "975952bafda78520": ["Snooza fönstret ", ["title"]],
   "460decc98cf1e623": "Return thread to main window",
   "3fcbecd64f261a15": ["Return ", ["title"], " to main window"],
   "7737f15cc36390b8": ", behöver dig",
@@ -21471,6 +21490,7 @@
   "0a792febe10b2466": "Återför alla till huvudfönstret",
   "e7236e837d04a878": "Working",
   "fff4e0dabbb7668d": "Ny tråd i gruppen",
+  "487153d23f9c0188": "Snooza fönster",
   "14fdf7f8bff6ac85": "Öppna i eget fönster",
   "2cc2fbc252984d91": "Flytta till fönster",
   "b91b15d9e74b590c": "Lägg till i fönster",
@@ -23251,6 +23271,13 @@
   "d1f5354a78226035": "Den här tråden är i ett eget fönster",
   "5402e07b7c8c30ac": "Återgå till gruppfönstret",
   "8f854df0cff4fba4": "Hämta tillbaka hit",
+  "a8b65c9e8f9515b3": [
+    "Det här utkastet ligger i det snoozade fönstret ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b13e9cb647d5fb6a": [
     "Det här utkastet är öppet i fönstret ",
     {
@@ -23259,6 +23286,7 @@
     }
   ],
   "42b160509203f90d": "Visa fönster",
+  "db5ca4f8bad18fad": "Den här trådens fönster är snoozat",
   "4e4aef4304d3d46b": "Återgå till huvudfönstret",
   "fdce7a834dd0dc4e": "Öppna i eget fönster",
   "1fc9a5b50f2757e7": "Det gick inte att öppna trådfönstret",

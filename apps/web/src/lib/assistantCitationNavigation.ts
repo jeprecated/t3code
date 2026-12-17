@@ -25,11 +25,10 @@ import * as Result from "effect/Result";
 import { useEffect } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
+import { revealOrWakeGroupPopout, revealOrWakeThreadPopout } from "../threadPopoutActions";
 import {
   isGroupPoppedOut,
   isThreadPoppedOut,
-  revealGroupPopout,
-  revealThreadPopout,
   showThreadPopoutCitation,
 } from "../threadPopoutStore";
 import { readThreadOwnerGroup } from "~/state/entities";
@@ -168,8 +167,8 @@ export function openAssistantCitation(
   const threadRef = scopeThreadRef(citation.environmentId, citation.threadId);
   const groupId = readThreadOwnerGroup(threadRef)?.id;
   if (
-    revealThreadPopout(threadRef) ||
-    (groupId !== undefined && revealGroupPopout(groupId, { kind: "server", threadRef }))
+    revealOrWakeThreadPopout(threadRef) ||
+    (groupId !== undefined && revealOrWakeGroupPopout(groupId, { kind: "server", threadRef }))
   ) {
     showThreadPopoutCitation(threadRef, { citation, activation: randomUUID() });
     return;
