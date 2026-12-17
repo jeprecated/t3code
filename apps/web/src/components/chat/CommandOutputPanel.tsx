@@ -29,11 +29,17 @@ export function useCommandOutputStreaming(environmentId: EnvironmentId): boolean
   return useAtomValue(commandOutputStreamingAtomFamily(environmentId));
 }
 
+const backgroundTaskOutputAtomFamily = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+        .backgroundTaskOutput === true,
+  ).pipe(Atom.withLabel(`web-background-task-output:${environmentId}`)),
+);
+
 /** True when the environment streams the output of background commands its providers list. */
 export function useBackgroundTaskOutput(environmentId: EnvironmentId): boolean {
-  return (
-    useServerConfigs().get(environmentId)?.environment.capabilities.backgroundTaskOutput === true
-  );
+  return useAtomValue(backgroundTaskOutputAtomFamily(environmentId));
 }
 
 /**
