@@ -40,6 +40,7 @@ import {
 import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
 import {
   isEnvironmentSettingCustomized,
+  type MixedSettingEditor,
   SettingInheritance,
   type SettingInheritanceState,
   type SettingOverridingProject,
@@ -339,6 +340,7 @@ export function SettingsRow({
   managedPaths = EMPTY_MANAGED_PATHS,
   settingField,
   mixed: mixedOverride,
+  renderMixedEditor,
   managed,
   children,
   className,
@@ -359,6 +361,7 @@ export function SettingsRow({
   /** The fields of an object setting this row edits, shown in the value source popover. */
   settingField?: SettingField;
   mixed?: boolean;
+  renderMixedEditor?: MixedSettingEditor;
   /** Why an administrator's policy turns this row's control off, from the contract's denial helpers. */
   managed?: string | undefined;
   children?: ReactNode;
@@ -489,6 +492,7 @@ export function SettingsRow({
         environments={context.connectedEnvironments}
         keys={settingKeys}
         field={settingField}
+        renderMixedEditor={writable && mixed ? renderMixedEditor : undefined}
         overridingProjects={overridingProjects}
         {...(canWriteSettings
           ? {

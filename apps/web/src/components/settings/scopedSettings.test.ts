@@ -175,6 +175,31 @@ describe("scoped settings targets", () => {
 });
 
 describe("scoped settings writes", () => {
+  it("limits a mixed instruction edit to the chosen environments or checkouts", () => {
+    const patch = { threadGroupingInstructions: "Keep builds together" };
+    const selected = resolveScopedSettingsTargets(all, [server]);
+    expect(
+      planScopedSettingsPatch(all, environments, patch, { targets: selected }).serverWrites,
+    ).toEqual([expect.objectContaining({ environmentId: server.environmentId, patch })]);
+
+    const second = {
+      ...member,
+      id: ProjectId.make("second"),
+      physicalProjectKey: "Server:/second",
+    };
+    const scope = { ...project, members: [...project.members, second] };
+    const targets = resolveScopedSettingsTargets(scope, [server, laptop]).filter(
+      (target) => target.projectId === second.id,
+    );
+    const plan = planScopedSettingsPatch(scope, environments, patch, { targets });
+    expect(plan.serverWrites.map((write) => write.patch)).toEqual([
+      { projectSettingsOverrides: { [second.id]: patch } },
+    ]);
+    expect(planScopedSettingsPatch(all, environments, patch, { targets: [] }).serverWrites).toEqual(
+      [],
+    );
+  });
+
   it("edits the effective machine policy without changing other machines' rules", () => {
     const custom = environment("Laptop", {
       settings: {

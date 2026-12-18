@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { CheckIcon, ChevronRightIcon, LayersIcon } from "lucide-react";
 import * as Equal from "effect/Equal";
+import type { ReactNode } from "react";
 import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -256,6 +257,11 @@ export interface SettingOverridingProject extends ProjectOverrideEntry {
   readonly open: () => void;
 }
 
+export type MixedSettingEditor = (
+  targets: readonly ScopedSettingsTarget[],
+  label: string,
+) => ReactNode;
+
 export function SettingInheritance({
   state,
   summary,
@@ -263,6 +269,7 @@ export function SettingInheritance({
   environments,
   keys,
   field,
+  renderMixedEditor,
   overridingProjects = [],
   onClearOverrides,
 }: {
@@ -275,6 +282,7 @@ export function SettingInheritance({
   >[];
   keys: readonly (keyof ServerSettings)[];
   field?: SettingField | undefined;
+  renderMixedEditor?: MixedSettingEditor | undefined;
   overridingProjects?: readonly SettingOverridingProject[];
   onClearOverrides?: (entries: readonly ProjectOverrideEntry[]) => void;
 }) {
@@ -374,12 +382,31 @@ export function SettingInheritance({
           )}
         />
       </SharedTooltipTrigger>
-      <PopoverPopup align="start" width="md" padding="none">
+      <PopoverPopup align="start" width={renderMixedEditor ? "lg" : "md"} padding="none">
         <div className="divide-y divide-border/60">
           {groups.map((members) => {
             const first = members[0];
             if (!first) return null;
-            const { id, target, machine, layers, winningLayer } = first;
+            const { id, machine, layers, winningLayer } = first;
+            const memberLabels = (
+              <span
+                className={cn(
+                  "flex min-w-0 flex-col gap-0.5",
+                  renderMixedEditor ? "text-sm text-foreground" : "text-xs text-muted-foreground",
+                )}
+              >
+                {members.map((member) => (
+                  <span key={member.id} className="flex min-w-0 max-w-full items-center gap-1">
+                    <EnvironmentMachineIcon
+                      aria-hidden
+                      kind={member.machine}
+                      className="size-3 shrink-0"
+                    />
+                    <span className="truncate">{member.label}</span>
+                  </span>
+                ))}
+              </span>
+            );
             const chain = (
               <ol role="list" className="text-sm">
                 {layers.map((layer) => (
@@ -428,7 +455,7 @@ export function SettingInheritance({
                       kind={machine}
                       className="size-3.5 shrink-0"
                     />
-                    <span className="min-w-0 truncate">{target.label}</span>
+                    <span className="min-w-0 truncate">{first.label}</span>
                   </h4>
                 ) : null}
                 {hasMultipleEnvironments && groups.length > 1 ? (
@@ -445,7 +472,7 @@ export function SettingInheritance({
                       <span className="flex w-full min-w-0 flex-col">
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="min-w-0 flex-1 truncate text-sm text-foreground tabular-nums">
-                            {winningLayer?.value}
+                            {renderMixedEditor ? memberLabels : winningLayer?.value}
                           </span>
                           <span className="text-xs text-muted-foreground">
                             {winningLayer?.key === "environment"
@@ -457,21 +484,7 @@ export function SettingInheritance({
                             className="size-3 shrink-0 text-muted-foreground [[data-panel-open]_&]:rotate-90"
                           />
                         </span>
-                        <span className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
-                          {members.map((member) => (
-                            <span
-                              key={member.id}
-                              className="flex min-w-0 max-w-full items-center gap-1"
-                            >
-                              <EnvironmentMachineIcon
-                                aria-hidden
-                                kind={member.machine}
-                                className="size-3 shrink-0"
-                              />
-                              <span className="truncate">{member.label}</span>
-                            </span>
-                          ))}
-                        </span>
+                        {renderMixedEditor ? null : memberLabels}
                       </span>
                     </CollapsibleTrigger>
                     <CollapsiblePanel>
@@ -487,6 +500,10 @@ export function SettingInheritance({
                       </p>
                     ) : null}
                   </>
+                )}
+                {renderMixedEditor?.(
+                  members.map((member) => member.target),
+                  members.map((member) => member.label).join(", "),
                 )}
                 {(() => {
                   const overriding = overridingProjects.filter((project) =>

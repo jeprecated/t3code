@@ -310,12 +310,30 @@ function forDestination(previous: ServerSettings, patch: ServerSettingsPatch): S
 }
 
 export function planScopedSettingsPatch(
-  scope: ResolvedSettingsScope,
+  selected: ResolvedSettingsScope,
   environments: readonly ScopedSettingsEnvironment[],
   patch: ScopedSettingsPatch,
-  options?: { readonly deviceOnly?: boolean },
+  options?: {
+    readonly deviceOnly?: boolean;
+    readonly targets?: readonly ScopedSettingsTarget[] | undefined;
+  },
   m: M = mSource,
 ) {
+  const targets = options?.targets;
+  const scope = targets
+    ? {
+        ...selected,
+        environmentIds: selected.environmentIds.filter((id) =>
+          targets.some((target) => target.environmentId === id && target.projectId === null),
+        ),
+        members: selected.members.filter((member) =>
+          targets.some(
+            (target) =>
+              target.environmentId === member.environmentId && target.projectId === member.id,
+          ),
+        ),
+      }
+    : selected;
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const refusesClientKeys = isProjectScope && options?.deviceOnly !== true;
   const clientKeys = Object.keys(patch).filter(

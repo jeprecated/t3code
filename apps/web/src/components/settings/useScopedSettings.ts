@@ -35,6 +35,7 @@ import {
   settlePendingScopedWrites,
   type ProjectOverrideEntry,
   type ScopedSettingsPatch,
+  type ScopedSettingsTarget,
   type SettingField,
 } from "./scopedSettings";
 
@@ -148,7 +149,7 @@ function useRunScopedPlan() {
   };
 }
 
-export function useUpdateScopedSettings() {
+export function useUpdateScopedSettings(targets?: readonly ScopedSettingsTarget[]) {
   const m = useMessages();
   const { scope, environments, deviceOnly } = useSettingsScope();
   const run = useRunScopedPlan();
@@ -156,7 +157,7 @@ export function useUpdateScopedSettings() {
   return (patch: ScopedSettingsPatch, options?: { readonly onFailed?: () => void }) =>
     run(
       environments,
-      (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly }, m),
+      (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly, targets }, m),
       options?.onFailed,
     );
 }
