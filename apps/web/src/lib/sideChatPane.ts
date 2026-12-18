@@ -17,7 +17,8 @@ import { getClientSettings } from "../hooks/useSettings";
 import { linkedThreadRouteParams } from "../linkedThreadSurface";
 import { isElementOfAnyWindow } from "./ownerWindow";
 import { rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
-import { isThreadPoppedOut } from "../threadPopoutStore";
+import { readThreadOwnerGroup } from "../state/entities";
+import { isGroupPoppedOut, isThreadPoppedOut } from "../threadPopoutStore";
 
 /** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
 export function isInSideChatPane(target: EventTarget | null): boolean {
@@ -50,7 +51,13 @@ export function resolveThreadOpenRoute(
   const parentThreadId = thread?.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
   if (parentThreadId === null) return threadRef;
   const parentRef = scopeThreadRef(threadRef.environmentId, parentThreadId);
-  if (isThreadPoppedOut(parentRef) || (fromPopout && isThreadPoppedOut(threadRef))) {
+  const parentGroupId = readThreadOwnerGroup(parentRef)?.id;
+  const parentInGroupPopout = parentGroupId !== undefined && isGroupPoppedOut(parentGroupId);
+  if (
+    isThreadPoppedOut(parentRef) ||
+    parentInGroupPopout ||
+    (fromPopout && isThreadPoppedOut(threadRef))
+  ) {
     return threadRef;
   }
   useRightPanelStore.getState().openThread(parentRef, threadRef.threadId);
@@ -68,10 +75,12 @@ function canOpenThreadInPanel(
 ): panelRef is ScopedThreadRef {
   if (panelRef === null) return false;
   const host = rightPanelHostRef(panelRef);
+  const hostGroupId = readThreadOwnerGroup(host)?.id;
   return (
     host.environmentId === threadRef.environmentId &&
     host.threadId !== threadRef.threadId &&
-    !isThreadPoppedOut(host)
+    !isThreadPoppedOut(host) &&
+    !(hostGroupId !== undefined && isGroupPoppedOut(hostGroupId))
   );
 }
 

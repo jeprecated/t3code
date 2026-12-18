@@ -26,6 +26,16 @@ Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat �
 
 In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right` to return to search or move into effort levels, and `Up`/`Down`/`Enter` to select.
 
+Two more composer commands have no default shortcut. **Composer: Project** opens a new thread's project menu. **Composer: Toggle Start from Origin** switches whether a new worktree starts from origin, without opening the branch picker.
+
+## Switch threads
+
+**Thread Switcher: Toggle** opens a quick search over your threads. It has no default shortcut. Bind it in Settings → Keybindings, or choose **Switch thread** in the command palette. Type part of a thread's name, project, or branch.
+
+- Closer matches rank first. Between equally close matches, the thread's name beats its project, which beats its branch or worktree.
+- `Enter` opens the top result, and the thread you are on is always listed last.
+- Only active threads appear at first. Press `Tab` to include settled and snoozed threads.
+
 ## Copy pull request and thread references
 
 - `mod+shift+c`: Copies the open PR's URL (or copies a thread chip link when no PR is open).
@@ -60,13 +70,15 @@ New default bindings are added on startup without overwriting customized command
 
 ### Rule shape and key syntax
 
-Each rule requires `key` and `command`, plus an optional `when` condition. Project scripts use `script.{id}.run` (e.g. `script.test.run`).
+Each rule requires `key` and `command`, plus an optional `when` condition. Project scripts use `script.{id}.run` (e.g. `script.test.run`). [New thread presets](./thread-sidebar.md#start-from-a-preset) use `preset.{id}.new` (e.g. `preset.quick.new`); **Settings → General** lists each preset's command.
 
 Join modifiers and keys with `+` (`mod`, `cmd`/`meta`, `ctrl`/`control`, `alt`/`option`, `shift`).
 
 ### When conditions
 
-Available context keys: `terminalFocus`, `terminalOpen`, `previewFocus`, `previewOpen`, `rightPanelOpen`, `modelPickerOpen`, `usagePageOpen`, `composerFocus`, `draftThreadRoute`, `turnRunning`, `composerEmpty`, `editableFocus`, `isMac`, `isWeb`, `isDesktop`. Unknown keys evaluate to `false`.
+Available context keys: `terminalFocus`, `terminalOpen`, `terminalFloating`, `previewFocus`, `previewOpen`, `rightPanelOpen`, `modelPickerOpen`, `usagePageOpen`, `composerFocus`, `draftThreadRoute`, `turnRunning`, `composerEmpty`, `editableFocus`, `isMac`, `isWeb`, `isDesktop`. Unknown keys evaluate to `false`.
+
+`terminalFloating` is true while the terminal is showing as a [floating popover](terminal.md#floating-terminal).
 
 Combine with `!`, `&&`, `||`, and parentheses:
 
@@ -89,6 +101,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `thread.toggleRead` (unbound by default): Marks the focused thread's latest result read or unread.
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
+- `thread.snooze`: Opens a snooze picker on the open thread (unbound by default). Arrow keys or `Tab` move between presets and `Enter` picks one, or type a time such as `3h`, `5d`, `14`, `tomorrow 14`, `fri 9`, or `oct 20 8am` (days without a time mean 9:00). **Custom…** opens the thread menu's date and duration dialog. On an already snoozed thread it wakes it instead. `thread.snooze.hour`, `thread.snooze.threeHours`, `thread.snooze.evening`, `thread.snooze.tomorrow`, and `thread.snooze.nextWeek` skip the picker and snooze to that preset directly.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
 - On desktop, `Ctrl+Tab` (`thread.next`) and `Ctrl+Shift+Tab` (`thread.previous`) cycle through the sidebar in the same order as `mod+1` through `mod+9`. Browsers reserve these shortcuts for tabs.
 - To switch by visit history, assign shortcuts to `thread.recent.next` and `thread.recent.previous` in **Settings → Keybindings**. With a Ctrl shortcut, hold Ctrl to see the list, press Tab to move, then release Ctrl to open the selected thread. Press Escape to cancel.

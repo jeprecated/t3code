@@ -173,6 +173,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   /** Settled threads with queued offline outbox messages stay out of Settled. */
   readonly queuedThreadKeys?: ReadonlySet<string> | undefined;
   readonly workingShelfEnabled?: boolean | undefined;
+  /** Ignore thread groups for Working shelf eligibility, pin propagation, and adjacency clustering. */
+  readonly ignoreGroups?: boolean | undefined;
   /** Boring mode: sort active threads by user's latest message instead of order key. */
   readonly sortActiveBySend?: boolean | undefined;
   readonly isWorking?: ((thread: T) => boolean) | undefined;
@@ -206,6 +208,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     delegatedUnderParent: input.delegatedUnderParent,
   });
   const workingShelfEnabled = input.workingShelfEnabled === true;
+  const ignoreGroups = input.ignoreGroups === true;
   const checkWorking = input.isWorking ?? isThreadWorking;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
   const pinned: T[] = [];
@@ -242,26 +245,30 @@ export function partitionThreadList<T extends PartitionableThread>(
         !isSettled &&
         !isPinned &&
         workingShelfEnabled &&
-        !thread.group &&
+        (ignoreGroups || !thread.group) &&
         checkWorking(thread),
     });
     pushToSection(section, thread, pinned, active, working, snoozed, settled);
   }
 
-  placePinnedGroups(pinned, active);
-  const pinnedThreads = adjacentGroupMembers(sortPinnedThreadsByOrderKey(pinned));
+  if (!ignoreGroups) placePinnedGroups(pinned, active);
+  const sortOptions = ignoreGroups ? { ignoreGroups: true } : undefined;
+  const sortedPinned = sortPinnedThreadsByOrderKey(pinned, sortOptions);
+  const pinnedThreads = ignoreGroups ? sortedPinned : adjacentGroupMembers(sortedPinned);
   // Project folders show flat rows, so hidden groups must not change send order.
-  const activeThreads = input.sortActiveBySend
+  const sortedActive = input.sortActiveBySend
     ? sortWorkingThreadsBySend(active)
-    : adjacentGroupMembers(
-        workingShelfEnabled
-          ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-          : sortActiveThreadsByOrderKey(active, undefined, visibleThreads),
-        true,
-      );
-  const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working), true);
+    : workingShelfEnabled
+      ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads, sortOptions)
+      : sortActiveThreadsByOrderKey(active, undefined, visibleThreads, sortOptions);
+  const activeThreads =
+    input.sortActiveBySend || ignoreGroups
+      ? sortedActive
+      : adjacentGroupMembers(sortedActive, true);
+  const sortedWorking = sortWorkingThreadsBySend(working);
+  const workingThreads = ignoreGroups ? sortedWorking : adjacentGroupMembers(sortedWorking, true);
   const snoozedByWake = sortSnoozedThreads(snoozed);
-  const snoozedThreads = adjacentGroupMembers(snoozedByWake, true);
+  const snoozedThreads = ignoreGroups ? snoozedByWake : adjacentGroupMembers(snoozedByWake, true);
   // Settled stays in settled order: the shelf pages by thread, then gathers each page's groups.
   const settledThreads = (input.sortSettled ?? sortSettledThreads)(settled);
   // Read before grouping: listing groups first can put a later wake on the first row.
@@ -337,6 +344,7 @@ export interface DeriveThreadListShelvesInput<
   readonly workingRouteThreadKey: string | null;
   readonly parkedRouteThreadKey: string | null;
   readonly settledLimit: number;
+  readonly ignoreGroups?: boolean | undefined;
   readonly isListedSettled?: ((thread: T) => boolean) | undefined;
   readonly unloadedSettledCount?: number | undefined;
 }
@@ -381,10 +389,12 @@ export function deriveThreadListShelves<
             input.parkedRouteThreadKey,
         );
   const pagedSettled = routeSettled === undefined ? limited : [...limited, routeSettled];
+  const settledRows =
+    pagedSettled.length === input.settledThreads.length ? input.settledThreads : pagedSettled;
   // A group's shown members list together under one heading, at its newest member's place.
-  const visibleSettledThreads = adjacentGroupMembers(
-    pagedSettled.length === input.settledThreads.length ? input.settledThreads : pagedSettled,
-  );
+  const visibleSettledThreads = input.ignoreGroups
+    ? settledRows
+    : adjacentGroupMembers(settledRows);
   const renderedSettledThreads = input.settledShelfExpanded
     ? visibleSettledThreads
     : routeThreadOnly(visibleSettledThreads, input.parkedRouteThreadKey);

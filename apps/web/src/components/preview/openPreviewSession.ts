@@ -29,6 +29,8 @@ interface OpenPreviewSessionInput<E> {
   zoomFactor?: PreviewZoomFactor;
   colorScheme?: PreviewAppearancePreference;
   runtime?: PreviewRuntime;
+  /** A shared Firefox tab; the server streams it with Firefox's own size and settings. */
+  external?: PreviewOpenInput["external"];
 }
 
 export async function openPreviewSession<E>(
@@ -44,19 +46,21 @@ export async function openPreviewSession<E>(
   const runtime = input.runtime ?? previewRuntimeFor(input.threadRef.environmentId);
   const result = await input.openPreview({
     environmentId: input.threadRef.environmentId,
-    input: {
-      threadId: input.threadRef.threadId,
-      ...(input.url === undefined ? {} : { url: input.url }),
-      viewport: input.viewport ?? defaults.viewport,
-      profileId: input.profileId ?? defaults.profileId,
-      ...(runtime === undefined || runtime === "desktop"
-        ? {}
-        : {
-            runtime,
-            zoomFactor: input.zoomFactor ?? defaults.zoomFactor,
-            colorScheme: input.colorScheme ?? defaults.appearance,
-          }),
-    },
+    input: input.external
+      ? { threadId: input.threadRef.threadId, external: input.external }
+      : {
+          threadId: input.threadRef.threadId,
+          ...(input.url === undefined ? {} : { url: input.url }),
+          viewport: input.viewport ?? defaults.viewport,
+          profileId: input.profileId ?? defaults.profileId,
+          ...(runtime === undefined || runtime === "desktop"
+            ? {}
+            : {
+                runtime,
+                zoomFactor: input.zoomFactor ?? defaults.zoomFactor,
+                colorScheme: input.colorScheme ?? defaults.appearance,
+              }),
+        },
   });
   if (result._tag === "Failure") {
     return result;

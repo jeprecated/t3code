@@ -58,11 +58,12 @@ export function useActiveRowReveal(
       mountRevealOwed.current = false;
       return undefined;
     }
+    const view = row.ownerDocument.defaultView ?? window;
     let frameId: number | null = null;
     let stopWaiting: (() => void) | null = null;
     const cancel = () => {
       if (frameId !== null) {
-        cancelAnimationFrame(frameId);
+        view.cancelAnimationFrame(frameId);
         frameId = null;
       }
       stopWaiting?.();
@@ -88,7 +89,7 @@ export function useActiveRowReveal(
           if (row.getClientRects().length === 0) return;
           stopWaiting?.();
           stopWaiting = null;
-          frameId = requestAnimationFrame(attemptReveal);
+          frameId = view.requestAnimationFrame(attemptReveal);
         });
         return;
       }
@@ -99,7 +100,7 @@ export function useActiveRowReveal(
     };
     // Defer out of React's commit phase so layout runs once before paint rather than forcing
     // a synchronous reflow mid-commit, while still revealing content-visibility:auto rows.
-    frameId = requestAnimationFrame(attemptReveal);
+    frameId = view.requestAnimationFrame(attemptReveal);
     return cancel;
   };
   return revealRow;

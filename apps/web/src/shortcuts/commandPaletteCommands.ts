@@ -4,6 +4,7 @@ import { msg, mSource, select, type M } from "gt-react";
 import {
   dispatchCommandPalette,
   isCommandPaletteMounted,
+  isCommandPalettePopupMounted,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import { overlayModeForCommand } from "../components/CommandPalette.logic";
@@ -11,6 +12,7 @@ import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/Comman
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
+import { isElementOfAnyWindow } from "../lib/ownerWindow";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -36,7 +38,15 @@ const toggleOverlay =
     if (mode === null) return false;
     consume(event);
     if (event.repeat) return;
-    dispatchCommandPalette({ _tag: "ToggleMode", mode });
+    const eventWindow =
+      (isElementOfAnyWindow(event.target) ? event.target.ownerDocument.defaultView : null) ??
+      window;
+    const { open } = useCommandPaletteStore.getState();
+    dispatchCommandPalette({
+      _tag: "ToggleMode",
+      mode,
+      reopen: open && !isCommandPalettePopupMounted(eventWindow),
+    });
   };
 
 /**
@@ -50,8 +60,28 @@ export function installCommandPaletteCommands(
   const m = options.messages ?? mSource;
   const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 
+  const routeContext = () => {
+    const target = readRouteTarget();
+    const threadRef = target?.kind === "server" ? target.threadRef : null;
+    return {
+      terminalOpen: threadRef
+        ? selectThreadTerminalUiState(
+            useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
+            threadRef,
+          ).terminalOpen
+        : false,
+      rightPanelOpen: isRightPanelOpen(threadRef),
+      previewOpen: threadRef
+        ? selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef) === "preview"
+        : false,
+      usagePageOpen: router.state.location.pathname === "/usage",
+      draftThreadRoute: target?.kind === "draft",
+    };
+  };
+
   // A child search (files, contents) goes back to the palette on Escape before
-  // its own widgets or the dialog can treat the key as a close.
+  // its own widgets or the dialog can treat the key as a close. The thread
+  // switcher is a quick jump, so Escape closes it outright.
   const disposeEscape = registerCommands(
     {},
     {
@@ -59,12 +89,27 @@ export function installCommandPaletteCommands(
       when: isCommandPaletteShortcutEvent,
       onKeyDown: (event) => {
         if (event.key !== "Escape") return false;
+        if (!isCommandPalettePopupMounted(window)) return false;
         const { open, mode } = useCommandPaletteStore.getState();
-        if (!open || mode === "command") return false;
+        if (!open || mode === "command" || mode === "threads") return false;
         consume(event);
         if (event.repeat) return;
         dispatchCommandPalette({ _tag: "BackToCommand" });
       },
+    },
+  );
+
+  // Capture phase, like `sidebar.toggle`: the terminal consumes keys it
+  // receives, and the thread switcher should open from anywhere.
+  const disposeThreadSwitcher = registerCommands(
+    { "threadSwitcher.toggle": toggleOverlay("threadSwitcher.toggle") },
+    {
+      ...options,
+      capture: true,
+      when: (event) =>
+        isCommandPaletteMounted() &&
+        !(isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]")),
+      context: routeContext,
     },
   );
 
@@ -119,30 +164,13 @@ export function installCommandPaletteCommands(
     {
       ...options,
       when: isCommandPaletteShortcutEvent,
-      context: () => {
-        const target = readRouteTarget();
-        const threadRef = target?.kind === "server" ? target.threadRef : null;
-        return {
-          terminalOpen: threadRef
-            ? selectThreadTerminalUiState(
-                useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
-                threadRef,
-              ).terminalOpen
-            : false,
-          rightPanelOpen: isRightPanelOpen(threadRef),
-          previewOpen: threadRef
-            ? selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, threadRef) ===
-              "preview"
-            : false,
-          usagePageOpen: router.state.location.pathname === "/usage",
-          draftThreadRoute: target?.kind === "draft",
-        };
-      },
+      context: routeContext,
     },
   );
 
   return () => {
     disposeEscape();
+    disposeThreadSwitcher();
     disposeCommands();
   };
 }

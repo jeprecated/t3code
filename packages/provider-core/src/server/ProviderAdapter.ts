@@ -1020,6 +1020,14 @@ export interface ProviderAdapterSessionRuntime {
     ProviderAdapterError
   >;
   /**
+   * Raw output of a background command the provider thread lists, starting with what is
+   * already written, ending once the command does. Read only while someone watches it.
+   */
+  readonly streamBackgroundTaskOutput?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly taskId: string;
+  }) => Stream.Stream<string, ProviderAdapterError>;
+  /**
    * Set when an awaited task holds the provider turn open, so the run stays active and the
    * thread cannot leave Working. Marks with `needsUserAction` are then refused.
    */

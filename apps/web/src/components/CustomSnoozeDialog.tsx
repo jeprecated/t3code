@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
-import { finishCustomSnooze } from "./customSnoozeDialogStore";
+import { finishCustomSnooze, useCustomSnoozeRequest } from "./customSnoozeDialogStore";
 import {
   localSnoozeDate,
   localSnoozeTime,
@@ -44,6 +44,7 @@ function startOfLocalDay(ms: number) {
 
 export function CustomSnoozeDialog() {
   const gt = useGT();
+  const target = useCustomSnoozeRequest((state) => state.request?.target ?? "thread");
   const locale = useFormattingLocale();
   const id = useId();
   const navigate = useNavigate();
@@ -95,7 +96,11 @@ export function CustomSnoozeDialog() {
               <T>Custom snooze</T>
             </DialogTitle>
             <DialogDescription>
-              <T>Choose when snoozed threads return to your inbox.</T>
+              {target === "window" ? (
+                <T>Choose when this snoozed window reopens.</T>
+              ) : (
+                <T>Choose when snoozed threads return to your inbox.</T>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>

@@ -16,6 +16,7 @@ import * as Struct from "effect/Struct";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
   EnvironmentId,
+  ForwardCompatibleArray,
   ForwardCompatibleNullable,
   CliArgsString,
   ForwardCompatibleOptional,
@@ -36,7 +37,7 @@ import {
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
-import { KeybindingShortcut } from "./keybindings.ts";
+import { KeybindingShortcut, NewThreadPresetId } from "./keybindings.ts";
 import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -165,6 +166,22 @@ export const GlassOpacity = Schema.Int.check(
 );
 export type GlassOpacity = typeof GlassOpacity.Type;
 const DEFAULT_GLASS_OPACITY: GlassOpacity = 80;
+
+export const MIN_FLOATING_TERMINAL_BORDER_WIDTH = 0;
+export const MAX_FLOATING_TERMINAL_BORDER_WIDTH = 6;
+/** Frame thickness of the floating terminal, in CSS pixels. */
+export const FloatingTerminalBorderWidth = Schema.Int.check(
+  Schema.isBetween({
+    minimum: MIN_FLOATING_TERMINAL_BORDER_WIDTH,
+    maximum: MAX_FLOATING_TERMINAL_BORDER_WIDTH,
+  }),
+);
+export type FloatingTerminalBorderWidth = typeof FloatingTerminalBorderWidth.Type;
+const DEFAULT_FLOATING_TERMINAL_BORDER_WIDTH: FloatingTerminalBorderWidth = 2;
+
+/** Theme color the floating terminal's frame takes, so it follows light and dark themes. */
+export const FloatingTerminalBorderColor = Schema.Literals(["subtle", "accent", "text"]);
+export type FloatingTerminalBorderColor = typeof FloatingTerminalBorderColor.Type;
 
 export const MIN_APPEARANCE_CONTRAST = 50;
 export const MAX_APPEARANCE_CONTRAST = 200;
@@ -514,6 +531,12 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   glassOpacity: GlassOpacity.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_GLASS_OPACITY)),
+  ),
+  floatingTerminalBorderWidth: FloatingTerminalBorderWidth.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_FLOATING_TERMINAL_BORDER_WIDTH)),
+  ),
+  floatingTerminalBorderColor: FloatingTerminalBorderColor.pipe(
+    Schema.withDecodingDefault(Effect.succeed("accent" as const)),
   ),
   fontSizeInterface: InterfaceFontSize.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_INTERFACE_FONT_SIZE)),
@@ -1265,6 +1288,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "defaultRuntimeMode",
   "defaultThreadEnvMode",
   "newWorktreesStartFromOrigin",
+  "jujutsuWorkspaces",
   "worktreeSubmodules",
   "defaultAutoPull",
   "defaultProjectScripts",
@@ -1272,6 +1296,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "enableAgentDeviceAccess",
   "textGenerationModelSelection",
   "threadTitleInstructions",
+  "threadGroupingInstructions",
   "sourceControlWriterModelSelection",
   "reviewGuideModelSelection",
   "reviewGuideInstructions",
@@ -1305,6 +1330,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   defaultThreadEnvMode: Schema.optionalKey(ThreadEnvMode),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
+  jujutsuWorkspaces: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: ForwardCompatibleOptional(WorktreeSubmodules),
   defaultAutoPull: Schema.optionalKey(Schema.Boolean),
   defaultProjectScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
@@ -1312,6 +1338,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   enableAgentDeviceAccess: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelection),
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
+  threadGroupingInstructions: Schema.optionalKey(TrimmedString),
   sourceControlWriterModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
@@ -1475,6 +1502,44 @@ export type CodexMcpToolApproval = typeof CodexMcpToolApproval.Type;
 export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string {
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
+
+const NewThreadPresetBase = {
+  id: NewThreadPresetId,
+  name: TrimmedNonEmptyString,
+  modelSelection: ModelSelection,
+};
+// An absent workspace or origin field defers to the project's new-thread defaults.
+const NewThreadPresetWorkspace = {
+  envMode: Schema.optionalKey(ThreadEnvMode),
+  startFromOrigin: Schema.optionalKey(Schema.Boolean),
+};
+
+/**
+ * A named starting point for new threads. "current" follows the thread the user
+ * is in; "pinned" always opens one project on one machine; "none" starts without
+ * a project. An absent machine on "current" or "none" means the current one.
+ */
+export const NewThreadPreset = Schema.Union([
+  Schema.Struct({
+    ...NewThreadPresetBase,
+    project: Schema.Literal("current"),
+    environmentId: Schema.optionalKey(EnvironmentId),
+    ...NewThreadPresetWorkspace,
+  }),
+  Schema.Struct({
+    ...NewThreadPresetBase,
+    project: Schema.Literal("pinned"),
+    environmentId: EnvironmentId,
+    projectId: ProjectId,
+    ...NewThreadPresetWorkspace,
+  }),
+  Schema.Struct({
+    ...NewThreadPresetBase,
+    project: Schema.Literal("none"),
+    environmentId: Schema.optionalKey(EnvironmentId),
+  }),
+]);
+export type NewThreadPreset = typeof NewThreadPreset.Type;
 
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
@@ -1677,6 +1742,19 @@ export const ServerSettings = Schema.Struct({
   newWorktreesStartFromOrigin: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
+  /**
+   * Creates new worktrees with `jj workspace add --colocate`, so they show up
+   * in jj as well as git. Needs a colocated jj repository and jj 0.46+.
+   */
+  jujutsuWorkspaces: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /**
+   * The program, plus any leading arguments, that runs jj, such as `tick jj`
+   * for Agent Tick repositories, where the system jj refuses to run.
+   */
+  jujutsuCommand: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed("jj"))),
+  newThreadPresets: ForwardCompatibleArray(NewThreadPreset).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
   /** Null inherits t3.json, then recursive; unknown values decode to null for older clients. */
   worktreeSubmodules: ForwardCompatibleNullable(WorktreeSubmodules).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -1699,6 +1777,7 @@ export const ServerSettings = Schema.Struct({
     ),
   ),
   threadTitleInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  threadGroupingInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   branchNamingMode: BranchNamingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("static" as const)),
   ),
@@ -2420,11 +2499,15 @@ export const ServerSettingsPatch = Schema.Struct({
   environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
+  jujutsuWorkspaces: Schema.optionalKey(Schema.Boolean),
+  jujutsuCommand: Schema.optionalKey(TrimmedString),
+  newThreadPresets: Schema.optionalKey(Schema.Array(NewThreadPreset)),
   worktreeSubmodules: Schema.optionalKey(Schema.NullOr(WorktreeSubmodules)),
   addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   ghqCloneLayout: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
+  threadGroupingInstructions: Schema.optionalKey(TrimmedString),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),
   branchNamePrefix: Schema.optionalKey(TrimmedString),
   branchNameInstructions: Schema.optionalKey(TrimmedString),

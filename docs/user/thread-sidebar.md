@@ -22,6 +22,27 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 - Git branch, worktree, and diff controls are hidden (and scratch threads are unavailable if your T3 data directory itself is inside a Git repo).
 - Choose **Turn into project** from the thread menu to make the folder a project in place. To start a repository, choose **Initialize Git** in [Git actions](./source-control.md#show-git-actions).
 
+### Start from a preset
+
+A preset saves a new thread's model, effort, and workspace, plus where it starts:
+a specific project on its machine, whichever project you are in, or no project.
+Set up a new thread the way you want it, open the command palette, and choose
+**Save draft as new-thread preset…**, then pick the project option. Saving under
+an existing name replaces that preset.
+
+A preset that follows your current project, or starts without one, can be tied to
+one machine, for example when its model's provider only exists there. Started
+from a project on another machine, it opens the same repository on the pinned
+machine, or no project there when that machine lacks the repository. It never
+starts elsewhere: while the pinned machine is disconnected, it shows a warning.
+Choose the machine when saving, or change it later in Settings → Threads.
+
+To pick a preset, bind **Chat: New From Preset** in Settings → Keybindings; it
+opens a list of your presets. They also appear at the top of **New thread in…**
+and under **New thread from preset…** in the command palette. To start one
+directly, bind its `preset.{id}.new` command. Presets are saved on each machine,
+and you can rename, re-pin, or delete them in Settings → Threads.
+
 ### Start in the background and multi-model runs
 
 - **Background start** (web/desktop): Press `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) in a new thread to submit it and immediately open another draft with the same workspace mode and base branch.
@@ -103,7 +124,7 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 ### Snooze options
 
-Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely** keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early.
+Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely** keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early. To snooze from the keyboard, bind `thread.snooze`; see [keybindings](./keybindings.md#commands-with-special-behavior).
 
 ## Link a pull request
 

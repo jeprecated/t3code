@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import type { ThreadTitleGroupingInput } from "./textGeneration.ts";
 import * as Effect from "effect/Effect";
 import { limitTitleMessage, VOICE_MESSAGE } from "./threadTitleContext.ts";
 import type { BranchNamingOptions, ChatAttachment } from "@t3tools/contracts";
@@ -393,6 +394,7 @@ export interface ThreadTitlePromptInput {
   forkSource?: ThreadTitleForkSource | undefined;
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   instructions?: string | undefined;
+  grouping?: ThreadTitleGroupingInput | undefined;
 }
 
 /** The thread a fork branched from, and its conversation up to the fork point. */
@@ -532,23 +534,73 @@ function threadTitlePromptSuffix(input: ThreadTitlePromptInput): string {
   return suffix;
 }
 
+function groupingPromptSection(
+  grouping: ThreadTitleGroupingInput | undefined,
+  projectTitle: string | undefined,
+): string {
+  if (grouping === undefined) return "";
+  const instructions = grouping.instructions.trim();
+  const existingGroups = grouping.existingGroups
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+  if (instructions.length === 0 || existingGroups.length === 0) return "";
+
+  const metadataLines = [
+    ...(grouping.environmentName?.trim() ? [`- Host: ${grouping.environmentName.trim()}`] : []),
+    ...(projectTitle?.trim() ? [`- Project: ${projectTitle.trim()}`] : []),
+    ...(grouping.workspacePath?.trim()
+      ? [`- Workspace path: ${grouping.workspacePath.trim()}`]
+      : []),
+  ];
+  const groupLines = existingGroups.map((name) => `- ${name}`);
+  const groupingInstructions = policyInstruction(
+    instructions,
+    "Thread grouping instructions from the user:",
+  );
+
+  return [
+    "",
+    "Also return JSON key `group`: either the exact name of one existing thread group from the list below if this thread clearly belongs in it, or null to leave it ungrouped.",
+    "- Only choose a name verbatim from the existing thread groups list. Never invent a new group name.",
+    "- Return null when unsure or when no grouping rule applies.",
+    ...(metadataLines.length > 0 ? ["", "Thread metadata:", ...metadataLines] : []),
+    "",
+    "Existing thread groups:",
+    ...groupLines,
+    ...(groupingInstructions.length > 0 ? ["", ...groupingInstructions] : []),
+  ].join("\n");
+}
+
+const ThreadTitleOutputSchema = Schema.Struct({
+  title: Schema.String,
+  needsRefinement: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+});
+
+const ThreadTitleAndGroupOutputSchema = Schema.Struct({
+  title: Schema.String,
+  needsRefinement: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  group: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+});
+
 export function buildThreadTitlePrompt(input: ThreadTitlePromptInput) {
   const hasInstructions = Boolean(input.instructions?.trim());
+  const groupingSection =
+    input.previousTitle === undefined
+      ? groupingPromptSection(input.grouping, input.projectTitle)
+      : "";
   let prompt: string;
   if (input.previousTitle === undefined) {
     const message = limitTitleMessage(input.message, 8_000);
     const label = input.forkSource === undefined ? "User message" : "User message after the fork";
-    prompt = `${initialThreadTitlePrompt(input.projectTitle, hasInstructions)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}`;
+    prompt = `${initialThreadTitlePrompt(input.projectTitle, hasInstructions)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}${groupingSection}`;
   } else {
     const message = preserveMessageEnd(input.message);
     const label =
       input.forkSource === undefined ? "Thread contents" : "Thread contents after the fork";
     prompt = `${regenerateThreadTitlePrompt(input.previousTitle, input.projectTitle, hasInstructions)}${forkSourceSection(input.forkSource)}\n\n${label}:\n${message}${threadTitlePromptSuffix(input)}`;
   }
-  const outputSchema = Schema.Struct({
-    title: Schema.String,
-    needsRefinement: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  });
+  const outputSchema =
+    groupingSection.length > 0 ? ThreadTitleAndGroupOutputSchema : ThreadTitleOutputSchema;
 
   return { prompt, outputSchema };
 }

@@ -298,9 +298,12 @@ export function sortPinnedThreadsByOrderKey<
         clients could render equal-key threads in stream-arrival order. */
     readonly environmentId?: string | undefined;
   } & GroupedOrderRow,
->(threads: readonly T[]): T[] {
+>(threads: readonly T[], options?: { readonly ignoreGroups?: boolean | undefined }): T[] {
   if (threads.length < 2) return [...threads];
-  const memberKeys = groupMemberKeys(threads, threads, (thread) => thread.pinOrderKey ?? null);
+  const ignoreGroups = options?.ignoreGroups === true;
+  const memberKeys = ignoreGroups
+    ? new Map<T, string | null>()
+    : groupMemberKeys(threads, threads, (thread) => thread.pinOrderKey ?? null);
   const keyOf = (thread: T) =>
     memberKeys.has(thread) ? memberKeys.get(thread)! : (thread.pinOrderKey ?? null);
   const keyed: T[] = [];
@@ -327,20 +330,24 @@ export function sortPinnedThreadsByOrderKey<
   );
   // Newest first, but a group's keyless members list oldest first at its oldest member's place.
   const groupTimes = new Map<string, number>();
-  for (const thread of keyless) {
-    if (thread.group)
-      groupTimes.set(
-        thread.group.id,
-        Math.min(groupTimes.get(thread.group.id) ?? Infinity, timestamps.get(thread)!),
-      );
+  if (!ignoreGroups) {
+    for (const thread of keyless) {
+      if (thread.group)
+        groupTimes.set(
+          thread.group.id,
+          Math.min(groupTimes.get(thread.group.id) ?? Infinity, timestamps.get(thread)!),
+        );
+    }
   }
   const placeOf = (thread: T) =>
-    thread.group ? groupTimes.get(thread.group.id)! : timestamps.get(thread)!;
+    !ignoreGroups && thread.group ? groupTimes.get(thread.group.id)! : timestamps.get(thread)!;
   keyless.sort(
     (left, right) =>
       placeOf(right) - placeOf(left) ||
-      (left.group?.id ?? "").localeCompare(right.group?.id ?? "") ||
-      timestamps.get(left)! - timestamps.get(right)! ||
+      (ignoreGroups ? 0 : (left.group?.id ?? "").localeCompare(right.group?.id ?? "")) ||
+      (ignoreGroups
+        ? timestamps.get(right)! - timestamps.get(left)!
+        : timestamps.get(left)! - timestamps.get(right)!) ||
       identityTiebreak(left, right),
   );
   return [...keyed, ...keyless];
@@ -523,7 +530,11 @@ export function activeSortKeys<T extends ActiveOrderRow>(
   threads: readonly T[],
   order: ActiveOrder<T> = ACTIVE_ORDER,
   context: readonly T[] = threads,
+  options?: { readonly ignoreGroups?: boolean | undefined },
 ): Map<T, string> {
+  if (options?.ignoreGroups === true) {
+    return new Map(threads.map((thread) => [thread, order.key(thread)]));
+  }
   // A first thread's return before its group formed supersedes a move saved before that return.
   const placedAt = (thread: T, formedAt?: number) =>
     Math.max(
@@ -552,9 +563,10 @@ export function sortActiveThreadsByOrderKey<T extends ActiveOrderRow>(
   threads: readonly T[],
   order?: ActiveOrder<T>,
   context?: readonly T[],
+  options?: { readonly ignoreGroups?: boolean | undefined },
 ): T[] {
   if (threads.length < 2) return [...threads];
-  const keys = activeSortKeys(threads, order, context);
+  const keys = activeSortKeys(threads, order, context, options);
   return [...threads].sort((left, right) => {
     const leftKey = keys.get(left)!;
     const rightKey = keys.get(right)!;

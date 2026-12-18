@@ -22,15 +22,19 @@ import {
   parseThreadKey,
   threadKey,
 } from "@t3tools/client-runtime/state/entities";
-import type { ScopedProjectRef, ScopedThreadRef, ThreadIssueLink } from "@t3tools/contracts";
-import type {
-  EnvironmentId,
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2RemoteTaskChild,
-  OrchestrationV2ThreadShell,
-  NodeId,
-  ThreadId,
-  TurnItemId,
+import {
+  isListedThreadLineage,
+  type EnvironmentId,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2RemoteTaskChild,
+  type OrchestrationV2ThreadShell,
+  type NodeId,
+  type ScopedProjectRef,
+  type ScopedThreadRef,
+  type ThreadGroup,
+  type ThreadId,
+  type ThreadIssueLink,
+  type TurnItemId,
 } from "@t3tools/contracts";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { Atom } from "effect/reactivity";
@@ -62,6 +66,9 @@ const EMPTY_THREAD_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>
 ).pipe(Atom.withLabel("web-thread-shells:empty"));
 const EMPTY_THREAD_SHELL_ATOM = Atom.make<EnvironmentThreadShell | null>(null).pipe(
   Atom.withLabel("web-thread-shell:empty"),
+);
+const EMPTY_THREAD_GROUP_ATOM = Atom.make<ThreadGroup | null>(null).pipe(
+  Atom.withLabel("web-thread-group:empty"),
 );
 const EMPTY_THREAD_WORKSPACE_ATOM = Atom.make(null).pipe(
   Atom.withLabel("web-thread-workspace:empty"),
@@ -507,6 +514,143 @@ export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
 
 export function readVisibleThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
   return appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom);
+}
+
+export interface ThreadOwnerLineage {
+  readonly environmentId: EnvironmentId;
+  readonly group?: ThreadGroup | null | undefined;
+  readonly lineage: Pick<
+    OrchestrationV2ThreadShell["lineage"],
+    "parentThreadId" | "relationshipToParent" | "sideChat" | "workflowStep"
+  > & { readonly rootThreadId?: ThreadId | undefined };
+  readonly delegatedFrom?:
+    | Pick<NonNullable<EnvironmentThreadShell["delegatedFrom"]>, "environmentId" | "threadId">
+    | null
+    | undefined;
+  readonly archivedAt?: DateTime.Utc | string | null | undefined;
+}
+
+/**
+ * Resolves the owning thread group for `ref`, walking up through subagent/side-chat/delegated
+ * ancestors so ungrouped child threads inherit their listed parent's group.
+ */
+export function resolveThreadOwnerGroup(
+  ref: ScopedThreadRef,
+  readShell: (target: ScopedThreadRef) => ThreadOwnerLineage | null,
+  readFallback?: (target: ScopedThreadRef) => ThreadOwnerLineage | null,
+): ThreadGroup | null {
+  const visited = new Set<string>();
+  let current: ScopedThreadRef = ref;
+  for (;;) {
+    const key = threadKey(current);
+    if (visited.has(key)) return null;
+    visited.add(key);
+    const entry = readShell(current) ?? readFallback?.(current) ?? null;
+    if (entry === null) return null;
+    if (entry.group != null) return entry.group;
+    if (
+      !isListedThreadLineage({
+        ...entry.lineage,
+        rootThreadId: entry.lineage.rootThreadId ?? current.threadId,
+      })
+    ) {
+      if (entry.lineage.parentThreadId === null) return null;
+      current = { environmentId: entry.environmentId, threadId: entry.lineage.parentThreadId };
+      continue;
+    }
+    if (entry.delegatedFrom != null) {
+      const parentRef: ScopedThreadRef = {
+        environmentId: entry.delegatedFrom.environmentId,
+        threadId: entry.delegatedFrom.threadId,
+      };
+      if (readShell(parentRef)?.archivedAt != null) return null;
+      current = parentRef;
+      continue;
+    }
+    return null;
+  }
+}
+
+function readThreadDetailLineage(target: ScopedThreadRef): ThreadOwnerLineage | null {
+  const detail = appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(target))?.projection
+    .thread;
+  return detail ? { ...detail, environmentId: target.environmentId } : null;
+}
+
+/** Reads the owning thread group for `ref`, walking listed ancestors and loaded details. */
+export function readThreadOwnerGroup(ref: ScopedThreadRef): ThreadGroup | null {
+  return resolveThreadOwnerGroup(ref, readThreadShell, readThreadDetailLineage);
+}
+
+const threadOwnerGroupAtomFamily = Atom.family((key: string) => {
+  const ref = parseThreadKey(key);
+  return Atom.make((get) => {
+    const readShell = (target: ScopedThreadRef) =>
+      get(environmentThreadShells.quietThreadShellAtom(target));
+    const readFallback = (target: ScopedThreadRef): ThreadOwnerLineage | null => {
+      const detail = get(environmentThreadDetails.quietThreadAtom(target))?.projection.thread;
+      return detail ? { ...detail, environmentId: target.environmentId } : null;
+    };
+    return resolveThreadOwnerGroup(ref, readShell, readFallback);
+  }).pipe(Atom.withLabel(`web-thread-owner-group:${key}`));
+});
+
+/** Subscribes to `ref`'s owning thread group (including ancestor group for subagents and side chats). */
+export function useThreadOwnerGroup(ref: ScopedThreadRef | null): ThreadGroup | null {
+  return useAtomValue(
+    ref === null ? EMPTY_THREAD_GROUP_ATOM : threadOwnerGroupAtomFamily(threadKey(ref)),
+  );
+}
+
+/**
+ * Whether `candidateRef` is already known to belong to `hostRef`'s lineage (subagent, workflow
+ * member, remote task, loaded family member, or parent), even before `candidateRef` itself loads.
+ */
+export function isThreadKnownRelatedTo(
+  hostRef: ScopedThreadRef,
+  candidateRef: ScopedThreadRef,
+): boolean {
+  const projection = appAtomRegistry.get(
+    environmentThreadDetails.quietThreadAtom(hostRef),
+  )?.projection;
+  const sameEnv = hostRef.environmentId === candidateRef.environmentId;
+  if (projection) {
+    if (sameEnv && projection.thread.lineage.parentThreadId === candidateRef.threadId) {
+      return true;
+    }
+    for (const subagent of projection.subagents) {
+      if (sameEnv && subagent.childThreadId === candidateRef.threadId) return true;
+      if (
+        subagent.remoteChild !== undefined &&
+        subagent.remoteChild.environmentId === candidateRef.environmentId &&
+        subagent.remoteChild.threadId === candidateRef.threadId
+      ) {
+        return true;
+      }
+      if (sameEnv) {
+        for (const agent of subagent.workflow?.agents ?? []) {
+          if (agent.childThreadId === candidateRef.threadId) return true;
+        }
+      }
+    }
+    if (sameEnv) {
+      for (const { item } of projection.visibleTurnItems) {
+        if (item.type === "subagent" && item.childThreadId === candidateRef.threadId) return true;
+      }
+    }
+  }
+  if (sameEnv) {
+    const familyResult = appAtomRegistry.get(
+      threadFamilies.familyAtom(hostRef.environmentId, hostRef.threadId),
+    );
+    if (
+      familyResult._tag === "Success" &&
+      familyResult.value.threads.some((thread) => thread.id === candidateRef.threadId)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function readDelegatedUnderParent(): ReadonlySet<string> {

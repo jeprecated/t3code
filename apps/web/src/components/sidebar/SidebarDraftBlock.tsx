@@ -132,6 +132,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
   isActive: boolean;
+  revealRef?: ((row: HTMLElement, rowKey: string) => (() => void) | undefined) | undefined;
   jumpLabel: string | null;
   cardHeight: string;
   onNavigate: (draftId: DraftId) => void;
@@ -143,7 +144,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   ) => void;
   onFileDrop: (draftId: DraftId, files: File[]) => void;
 }) {
-  const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate } = props;
+  const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate, revealRef } = props;
+  const rowRef = (row: HTMLElement | null) =>
+    row === null ? undefined : revealRef?.(row, `draft:${draftId}`);
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
   const resolve = useMessages();
@@ -221,6 +224,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   return (
     <li className="list-none py-0.5">
       <div
+        ref={rowRef}
         role="button"
         tabIndex={0}
         data-sidebar-row={`draft:${draftId}`}
@@ -314,6 +318,8 @@ export function useSidebarDrafts(
   scopedProjectKeys: ReadonlySet<string> | null,
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
+  groupFilter?: string | ReadonlySet<string> | null,
+  excludeGroupIds?: ReadonlySet<string> | null,
   excludedEnvironmentIds?: ReadonlySet<string>,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
   const [frozenRoute, setFrozenRoute] = useState<{
@@ -332,6 +338,19 @@ export function useSidebarDrafts(
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
         if (session.promotedTo != null || excludedEnvironmentIds?.has(session.environmentId))
           continue;
+        if (typeof groupFilter === "string") {
+          if (session.group?.id !== groupFilter) continue;
+        } else if (groupFilter !== undefined && groupFilter !== null) {
+          if (!session.group || !groupFilter.has(session.group.id)) continue;
+        }
+        if (
+          excludeGroupIds !== undefined &&
+          excludeGroupIds !== null &&
+          session.group != null &&
+          excludeGroupIds.has(session.group.id)
+        ) {
+          continue;
+        }
         if (
           scopedProjectKeys !== null &&
           !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
@@ -363,6 +382,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectIconFallbacksByKey?: ReadonlyMap<string, ReadonlyArray<EnvironmentProject>>;
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
+  revealRef?: ((row: HTMLElement, rowKey: string) => (() => void) | undefined) | undefined;
   layout: SidebarRowLayout;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
@@ -418,6 +438,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             }
             projectDisplayName={props.projectDisplayNameByKey.get(projectKey) ?? null}
             isActive={draftId === props.routeDraftId}
+            revealRef={draftId === props.routeDraftId ? props.revealRef : undefined}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
             onNavigate={props.onNavigateToDraft}
