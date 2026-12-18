@@ -10,7 +10,6 @@ import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
 import { sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
   useDelegatedUnderParent,
-  useProjects,
   useServerConfigs,
   useVisibleThreadShells,
 } from "~/state/entities";
@@ -22,6 +21,7 @@ import { formatRelativeTimeLabel } from "~/timestampFormat";
 
 import { type CommandPaletteActionItem, ITEM_ICON_CLASS } from "./CommandPalette.logic";
 import { CommandPaletteContent } from "./CommandPaletteContent";
+import { useProjectLookups } from "./CommandPaletteLookups";
 import { CommandPaletteResults } from "./CommandPaletteResults";
 import { ThreadCommandSubtitle } from "./ThreadCommandSubtitle";
 import { ThreadRowLeadingStatus, ThreadRowTrailingStatus } from "./ThreadStatusIndicators";
@@ -45,7 +45,7 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
     threadSwitcherOlderSettledShelf([...serverConfigs.keys()], includeSettled),
   );
   useOlderSettledShelfGrowth(olderSettled, NO_LISTED_THREADS);
-  const projects = useProjects();
+  const { projectByKey, projectIconFallbacksByKey } = useProjectLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const sortOrder = useClientSettings((settings) => settings.sidebarThreadSortOrder);
@@ -55,9 +55,6 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
       ? `${routeTarget.threadRef.environmentId}:${routeTarget.threadRef.threadId}`
       : null;
 
-  const projectByKey = new Map(
-    projects.map((project) => [`${project.environmentId}:${project.id}`, project]),
-  );
   const ranked = rankThreadSwitcherThreads(sortThreads(threads, sortOrder), {
     query,
     includeSettled,
@@ -70,7 +67,8 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
 
   const items: CommandPaletteActionItem[] = ranked.map((thread) => {
     const threadKey = `${thread.environmentId}:${thread.id}`;
-    const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null;
+    const projectKey = `${thread.environmentId}:${thread.projectId}`;
+    const project = projectByKey.get(projectKey) ?? null;
     return {
       kind: "action",
       value: `thread:${threadKey}`,
@@ -79,6 +77,7 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
       description: (
         <ThreadCommandSubtitle
           project={project}
+          projectIconFallbacks={projectIconFallbacksByKey.get(projectKey) ?? []}
           projectTitle={project?.title ?? null}
           branch={thread.branch}
           worktreePath={thread.worktreePath}
