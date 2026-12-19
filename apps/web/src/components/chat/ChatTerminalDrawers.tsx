@@ -12,7 +12,7 @@ import type { TerminalContextSelection } from "../../lib/terminalContext";
 import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimations";
 import { useThreadRefs } from "../../state/entities";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
-import { useThreadPopoutStore } from "../../threadPopoutStore";
+import { activePopoutThreadKey, useThreadPopoutStore } from "../../threadPopoutStore";
 import {
   MAX_HIDDEN_MOUNTED_TERMINAL_THREADS,
   reconcileMountedTerminalThreadIds,
@@ -70,7 +70,12 @@ export function ChatTerminalDrawers(props: ChatTerminalDrawersProps) {
   const [mountedTerminalThreadKeys, setMountedTerminalThreadKeys] = useState<string[]>([]);
   const inMainWindow = useOwnerWindow() === window;
   const poppedOutThreadKeys = useThreadPopoutStore(
-    useShallow((state) => state.popouts.map((popout) => popout.key)),
+    useShallow((state) =>
+      state.popouts.flatMap((popout) => {
+        const key = activePopoutThreadKey(popout);
+        return key === null ? [] : [key];
+      }),
+    ),
   );
   const existingOpenTerminalThreadKeys = (() => {
     if (!inMainWindow) return [];

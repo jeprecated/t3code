@@ -211,11 +211,17 @@ export function fromRunner(
         linkedContext: input.linkedContext,
         attachments: input.attachments,
         instructions: input.instructions,
+        grouping: input.grouping,
       }),
     });
+    const group =
+      "group" in generated && typeof generated.group === "string"
+        ? generated.group.trim() || undefined
+        : undefined;
     return {
       title: yield* generatedThreadTitle(generated.title),
       ...(generated.needsRefinement ? { needsRefinement: true } : {}),
+      ...(group !== undefined ? { group } : {}),
     };
   });
 

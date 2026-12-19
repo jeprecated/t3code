@@ -1,5 +1,6 @@
 import { assert, describe, it, vi } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CommandId,
   type ChatAttachment,
@@ -50,6 +51,8 @@ const adapter = {
 function makeHarness(
   options: {
     readonly generateTitle?: TextGeneration.TextGeneration["Service"]["generateThreadTitle"];
+    readonly threadGroupsEnabled?: boolean;
+    readonly settings?: ProviderReplayHarness.ProviderReplayLayerOptions["settings"];
   } = {},
 ) {
   const layerDatabase = SqlitePersistence.layerMemory;
@@ -62,6 +65,10 @@ function makeHarness(
     {
       databaseLayer: layerDatabase,
       runEffectWorker: false,
+      ...(options.threadGroupsEnabled !== undefined
+        ? { threadGroupsEnabled: options.threadGroupsEnabled }
+        : {}),
+      ...(options.settings !== undefined ? { settings: options.settings } : {}),
       textGeneration: { generateThreadTitle },
     },
   );
@@ -642,5 +649,138 @@ describe("ThreadTitleRegenerationService", () => {
         assert.isNotOk(projection.thread.titleRegeneration);
       }).pipe(Effect.provide(harness.layer));
     }),
+  );
+
+  it.effect(
+    "auto-groups an ungrouped thread into a matched existing group during initial title generation",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeHarness({
+          threadGroupsEnabled: true,
+          settings: {
+            threadGroupingInstructions: "Put brick and LEGO work in LEGO Work.",
+          },
+          generateTitle: () =>
+            Effect.succeed({ title: "Brick inventory sync", group: "lego work" }),
+        });
+        yield* Effect.gen(function* () {
+          const threads = yield* ThreadManagement.ThreadManagementService;
+          const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+
+          const existingGroup = {
+            id: "group-lego",
+            name: "LEGO Work",
+            icon: { kind: "lucide" as const, name: "blocks", color: "amber" as const },
+          };
+          const seedThreadId = yield* createThread({
+            command: "command:autogroup:seed",
+            thread: "thread:autogroup:seed",
+          });
+          yield* threads.dispatch({
+            type: "thread.group.set",
+            commandId: CommandId.make("command:autogroup:seed-group"),
+            threadId: seedThreadId,
+            group: existingGroup,
+          });
+
+          const threadId = yield* createThread({
+            command: "command:autogroup:create",
+            thread: "thread:autogroup:target",
+          });
+          yield* dispatchUserMessage({
+            command: "command:autogroup:msg",
+            threadId,
+            text: "Sync the brick inventory database",
+          });
+          const requestId = yield* armRegeneration({ command: "command:autogroup:arm", threadId });
+          const messageId = MessageId.make("command:autogroup:msg:message");
+
+          yield* service.execute({ threadId, requestId, kind: { type: "initial", messageId } });
+
+          const call = harness.generateThreadTitle.mock.calls[0]?.[0];
+          assert.deepEqual(call?.grouping, {
+            instructions: "Put brick and LEGO work in LEGO Work.",
+            existingGroups: ["LEGO Work"],
+            environmentName: "quartz",
+            workspacePath: "/repo",
+          });
+
+          const updated = (yield* threads.getThreadProjection(threadId)).thread;
+          assert.equal(updated.title, "Brick inventory sync");
+          assert.deepEqual(updated.group, existingGroup);
+        }).pipe(
+          Effect.provide(harness.layer),
+          Effect.provideService(HostProcess.Hostname, "quartz"),
+        );
+      }),
+  );
+
+  it.effect(
+    "ignores invented group names and skips auto-grouping on regenerate or mid-flight manual grouping",
+    () =>
+      Effect.gen(function* () {
+        let nextGroup: string | null = "Brand New Group";
+        const harness = makeHarness({
+          threadGroupsEnabled: true,
+          settings: {
+            threadGroupingInstructions: "Group ops work into Ops.",
+          },
+          generateTitle: () => Effect.succeed({ title: "Updated title", group: nextGroup }),
+        });
+        yield* Effect.gen(function* () {
+          const threads = yield* ThreadManagement.ThreadManagementService;
+          const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+
+          const opsGroup = { id: "group-ops", name: "Ops" };
+          const seedThreadId = yield* createThread({
+            command: "command:autogroup:ops-seed",
+            thread: "thread:autogroup:ops-seed",
+          });
+          yield* threads.dispatch({
+            type: "thread.group.set",
+            commandId: CommandId.make("command:autogroup:ops-seed-group"),
+            threadId: seedThreadId,
+            group: opsGroup,
+          });
+
+          // 1. Hallucinated group name is ignored (only existing groups are allowed).
+          const threadId = yield* createThread({
+            command: "command:autogroup:hallucinated",
+            thread: "thread:autogroup:hallucinated",
+          });
+          yield* dispatchUserMessage({
+            command: "command:autogroup:hallucinated-msg",
+            threadId,
+            text: "Run a quick check",
+          });
+          const req1 = yield* armRegeneration({
+            command: "command:autogroup:hallucinated-arm",
+            threadId,
+          });
+          yield* service.execute({
+            threadId,
+            requestId: req1,
+            kind: {
+              type: "initial",
+              messageId: MessageId.make("command:autogroup:hallucinated-msg:message"),
+            },
+          });
+          assert.isUndefined((yield* threads.getThreadProjection(threadId)).thread.group);
+
+          // 2. Manual regenerate does not pass grouping or overwrite group.
+          nextGroup = "Ops";
+          const req2 = yield* armRegeneration({
+            command: "command:autogroup:regen-arm",
+            threadId,
+          });
+          yield* service.execute({
+            threadId,
+            requestId: req2,
+            kind: { type: "regenerate" },
+          });
+          assert.isUndefined(harness.generateThreadTitle.mock.calls[1]?.[0]?.grouping);
+          assert.isUndefined((yield* threads.getThreadProjection(threadId)).thread.group);
+        }).pipe(Effect.provide(harness.layer));
+      }),
   );
 });

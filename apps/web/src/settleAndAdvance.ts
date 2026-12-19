@@ -2,37 +2,65 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 
 type SettleAndAdvance = (threadRef: ScopedThreadRef) => void;
 
-let registeredSettleAndAdvance: SettleAndAdvance | null = null;
+const settleHandlers = new WeakMap<Window, SettleAndAdvance>();
+let fallbackSettleHandler: SettleAndAdvance | null = null;
 
-export function registerSettleAndAdvance(handler: SettleAndAdvance): () => void {
-  registeredSettleAndAdvance = handler;
+function resolveView(view: Window | undefined): Window | undefined {
+  return view ?? (typeof globalThis.window === "undefined" ? undefined : globalThis.window);
+}
+
+export function registerSettleAndAdvance(handler: SettleAndAdvance, view?: Window): () => void {
+  const target = resolveView(view);
+  if (target) {
+    settleHandlers.set(target, handler);
+    return () => {
+      if (settleHandlers.get(target) === handler) settleHandlers.delete(target);
+    };
+  }
+  fallbackSettleHandler = handler;
   return () => {
-    if (registeredSettleAndAdvance === handler) registeredSettleAndAdvance = null;
+    if (fallbackSettleHandler === handler) fallbackSettleHandler = null;
   };
 }
 
-/** False means no sidebar is mounted; settle in place. */
-export function settleAndAdvance(threadRef: ScopedThreadRef): boolean {
-  if (!registeredSettleAndAdvance) return false;
-  registeredSettleAndAdvance(threadRef);
+/** False means no sidebar is mounted in `view`; settle in place. */
+export function settleAndAdvance(threadRef: ScopedThreadRef, view?: Window): boolean {
+  const target = resolveView(view);
+  const handler = target ? settleHandlers.get(target) : fallbackSettleHandler;
+  if (!handler) return false;
+  handler(threadRef);
   return true;
 }
 
 type SnoozeChoice = { readonly snoozedUntil: string };
 type SnoozeAndAdvance = (threadRef: ScopedThreadRef, choice: SnoozeChoice) => void;
 
-let registeredSnoozeAndAdvance: SnoozeAndAdvance | null = null;
+const snoozeHandlers = new WeakMap<Window, SnoozeAndAdvance>();
+let fallbackSnoozeHandler: SnoozeAndAdvance | null = null;
 
-export function registerSnoozeAndAdvance(handler: SnoozeAndAdvance): () => void {
-  registeredSnoozeAndAdvance = handler;
+export function registerSnoozeAndAdvance(handler: SnoozeAndAdvance, view?: Window): () => void {
+  const target = resolveView(view);
+  if (target) {
+    snoozeHandlers.set(target, handler);
+    return () => {
+      if (snoozeHandlers.get(target) === handler) snoozeHandlers.delete(target);
+    };
+  }
+  fallbackSnoozeHandler = handler;
   return () => {
-    if (registeredSnoozeAndAdvance === handler) registeredSnoozeAndAdvance = null;
+    if (fallbackSnoozeHandler === handler) fallbackSnoozeHandler = null;
   };
 }
 
-/** False means no sidebar is mounted; snooze in place. */
-export function snoozeAndAdvance(threadRef: ScopedThreadRef, choice: SnoozeChoice): boolean {
-  if (!registeredSnoozeAndAdvance) return false;
-  registeredSnoozeAndAdvance(threadRef, choice);
+/** False means no sidebar is mounted in `view`; snooze in place. */
+export function snoozeAndAdvance(
+  threadRef: ScopedThreadRef,
+  choice: SnoozeChoice,
+  view?: Window,
+): boolean {
+  const target = resolveView(view);
+  const handler = target ? snoozeHandlers.get(target) : fallbackSnoozeHandler;
+  if (!handler) return false;
+  handler(threadRef, choice);
   return true;
 }

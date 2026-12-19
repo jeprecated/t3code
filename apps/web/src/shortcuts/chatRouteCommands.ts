@@ -1,4 +1,8 @@
-import { AuthPreviewOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthPreviewOperateScope,
+  type EnvironmentId,
+  type KeybindingCommand,
+} from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg, mSource, type M } from "gt-react";
 
@@ -19,6 +23,8 @@ import {
   resolveDefaultProjectRef,
 } from "../hooks/useHandleNewThread";
 import { createScratchProjectActions } from "../hooks/useScratchProject";
+import { createStartNewThreadPreset } from "../hooks/useStartNewThreadPreset";
+import { newThreadPresetIdFromCommand } from "../newThreadPresets";
 import { getClientSettings } from "../hooks/useSettings";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import {
@@ -35,6 +41,7 @@ import { readProjects, readThreadShell } from "../state/entities";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { environmentPresentations } from "../state/presentation";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { newThreadPresetsAtom, newThreadPresetsEnvironmentIdAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
@@ -120,6 +127,32 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
   const canOperatePreview = (environmentId: EnvironmentId) =>
     readEnvironmentScope(environmentId, AuthPreviewOperateScope);
 
+  const startNewThreadPreset = createStartNewThreadPreset({
+    context: readThreadContext,
+    scratch,
+    homeEnvironmentId: () => appAtomRegistry.get(newThreadPresetsEnvironmentIdAtom),
+    environments: () =>
+      [...appAtomRegistry.get(environmentPresentations.presentationsAtom)].map(
+        ([environmentId, presentation]) => ({
+          environmentId,
+          label: presentation.entry.target.label,
+          connection: presentation.connection,
+        }),
+      ),
+  });
+  const presetCommand = (command: KeybindingCommand): CommandHandler | undefined => {
+    const presetId = newThreadPresetIdFromCommand(command);
+    if (presetId === null) return undefined;
+    return (event) => {
+      const preset = appAtomRegistry
+        .get(newThreadPresetsAtom)
+        .find((candidate) => candidate.id === presetId);
+      if (!preset) return false;
+      claim(event);
+      if (!event.repeat) void startNewThreadPreset(preset);
+    };
+  };
+
   const claim = (event: KeyboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -153,6 +186,10 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         if (environmentId === null) return;
         claim(event);
         void scratch.startScratchThread(environmentId);
+      },
+      "chat.newFromPreset": (event) => {
+        claim(event);
+        openCommandPalette({ open: "new-thread-preset" });
       },
       "chat.new": (event) => {
         const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } =
@@ -246,6 +283,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
           draftThreadRoute: readRouteTarget()?.kind === "draft",
         };
       },
+      fallback: presetCommand,
       onKeyDown: (event) => {
         if (event.key !== "Escape") return false;
         const selection = useThreadSelectionStore.getState();

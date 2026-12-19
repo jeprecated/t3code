@@ -107,6 +107,16 @@ export function backgroundWorkHoldsCompletion(
   );
 }
 
+/**
+ * A command left running, such as a dev server or an upload, does not hold completion, so the
+ * thread reads as finished. Thread lists still show it so the work is not invisible.
+ */
+export function hasRunningBackgroundCommand(
+  tasks: ReadonlyArray<Pick<PendingBackgroundWorkTask, "kind">>,
+): boolean {
+  return tasks.some((task) => task.kind === "command");
+}
+
 /** The agent waits on work only a person can finish, such as a sign-in link, so the thread asks for input. */
 export function backgroundWorkNeedsUserAction(
   tasks: ReadonlyArray<Pick<PendingBackgroundWorkTask, "needsUserAction">>,

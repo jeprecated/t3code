@@ -24,7 +24,7 @@ const settle = (work: Promise<unknown>) =>
 
 /** Reserves control immediately, but drains running work before the new owner can act. */
 export class SessionControl {
-  readonly agentId: string | null;
+  private agentOwner: string | null;
   private readonly onGenerationChange: () => void;
   private tail: Promise<unknown> = Promise.resolve();
   private latestHuman: {
@@ -38,8 +38,19 @@ export class SessionControl {
   private closed = false;
 
   constructor(agentId: string | null, onGenerationChange: () => void = () => {}) {
-    this.agentId = agentId;
+    this.agentOwner = agentId;
     this.onGenerationChange = onGenerationChange;
+  }
+
+  get agentId() {
+    return this.agentOwner;
+  }
+
+  setAgentId(agentId: string | null) {
+    if (this.closed || this.agentOwner === agentId) return;
+    this.agentOwner = agentId;
+    this.epoch++;
+    this.onGenerationChange();
   }
 
   get controller() {

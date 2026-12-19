@@ -160,3 +160,13 @@ export const allReachableShellsLiveAtom = Atom.make((get) => {
   }
   return true;
 }).pipe(Atom.withLabel("web-all-reachable-shells-live"));
+
+export const allEnabledShellsLiveAtom = Atom.make((get) => {
+  const catalog = get(environmentCatalog.catalogValueAtom);
+  if (!catalogIsComplete(catalog, expectsPrimaryEnvironment())) return false;
+  for (const environmentId of enabledEnvironmentIds(catalog)) {
+    const shell = get(environmentShell.stateValueAtom(environmentId));
+    if (shell.status !== "live" || Option.isNone(shell.snapshot)) return false;
+  }
+  return true;
+}).pipe(Atom.withLabel("web-all-enabled-shells-live"));

@@ -2,7 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { subagentCardDetail } from "@t3tools/client-runtime/state/subagent-display";
-import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
+import {
+  backgroundWorkOutputSource,
+  presentPendingBackgroundWork,
+} from "@t3tools/client-runtime/state/thread-execution";
 import {
   subagentThreadTarget,
   type SubagentThreadTarget,
@@ -40,7 +43,11 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useSubagentElapsed } from "./ThreadAgentsSheet";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
-import { ThreadCommandOutput, useCommandOutputStreaming } from "./thread-command-output";
+import {
+  ThreadCommandOutput,
+  useBackgroundTaskOutput,
+  useCommandOutputStreaming,
+} from "./thread-command-output";
 import { CommandCodeText } from "./thread-work-log";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
@@ -68,6 +75,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const presentation = presentPendingBackgroundWork(pendingTasks, m);
   const requests = useChildThreadInputs(threadRef);
   const streams = useCommandOutputStreaming(target.environmentId);
+  const streamsTaskOutput = useBackgroundTaskOutput(target.environmentId);
   const { themeAppearance } = useAppearancePreferences();
   const openPr = useOpenPullRequest({ replace: true, context: thread ?? undefined });
   const links = useReconciledThreadPullRequests(target.environmentId, thread?.pullRequests ?? []);
@@ -214,6 +222,14 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                 const elapsed = execution?.startedAt ? <AgentElapsed subagent={execution} /> : null;
                 const actionLabel =
                   title ?? gt({ context: "noun, a running shell command" })`Command`;
+                // A provider-listed command without a running row (Claude's background Bash)
+                // streams by task id.
+                const outputSource =
+                  pending === undefined || execution?.status === "running"
+                    ? null
+                    : backgroundWorkOutputSource(pending, turnItems);
+                const taskOutput =
+                  streamsTaskOutput && outputSource?.kind === "task" ? outputSource : null;
                 return (
                   <View key={item.taskId} className="gap-1.5">
                     {showHeader ? (
@@ -237,7 +253,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                         {elapsed}
                       </View>
                     ) : null}
-                    {command || execution ? (
+                    {command || execution || taskOutput ? (
                       <View className="overflow-hidden rounded-xl border border-border">
                         {command ? (
                           <BackgroundCommand
@@ -251,6 +267,14 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                             environmentId={target.environmentId}
                             threadId={pending?.sourceThreadId ?? execution.threadId}
                             itemId={execution.id}
+                            themeAppearance={themeAppearance}
+                            resizeLabel={title ?? command.slice(0, 100)}
+                          />
+                        ) : taskOutput ? (
+                          <ThreadCommandOutput
+                            environmentId={target.environmentId}
+                            threadId={target.threadId}
+                            taskId={taskOutput.taskId}
                             themeAppearance={themeAppearance}
                             resizeLabel={title ?? command.slice(0, 100)}
                           />

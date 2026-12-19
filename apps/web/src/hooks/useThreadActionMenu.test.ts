@@ -49,10 +49,17 @@ vi.mock("../components/ThreadGroupDialog", () => ({
   useSetThreadGroups: () => vi.fn(),
 }));
 vi.mock("react", () => ({
+  createContext: <T>(value: T) => ({ _currentValue: value }),
+  use: <T>(ctx: { _currentValue: T }) => ctx._currentValue,
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
 }));
-vi.mock("../threadPopoutActions", () => ({ popOutThread: vi.fn() }));
+vi.mock("../threadPopoutActions", () => ({
+  popOutThread: vi.fn(),
+  popOutThreadGroup: vi.fn(),
+  returnGroupFromPopout: vi.fn(),
+  returnThreadToMainWindow: vi.fn(),
+}));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: async () => recordEffect("project-settings") }),
 }));

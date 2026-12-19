@@ -13,6 +13,7 @@ import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import type { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
@@ -745,6 +746,7 @@ const runCleanupTest = <A, E>(
     | Digest.Digest
     | ServerConfig.ServerConfig
     | GitVcsDriver.GitVcsDriver
+    | ChildProcessSpawner.ChildProcessSpawner
     | Path.Path
     | ChildProcessSpawner.ChildProcessSpawner
     | Scope.Scope

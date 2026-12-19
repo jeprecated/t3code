@@ -8,7 +8,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadGroup } from "@t3tools/contracts";
 import type { AtomRegistry } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";
 import { useContext } from "react";
@@ -80,11 +80,17 @@ export function createScratchProjectActions(input: {
     return null;
   };
 
-  const startScratchThread = async (environmentId: EnvironmentId) => {
+  const startScratchThread = async (
+    environmentId: EnvironmentId,
+    options?: { readonly group?: ThreadGroup },
+  ) => {
     const project = await openScratchProject(environmentId);
     if (project) {
       await input
-        .handleNewThread(scopeProjectRef(project.environmentId, project.id))
+        .handleNewThread(
+          scopeProjectRef(project.environmentId, project.id),
+          options?.group ? { group: options.group } : undefined,
+        )
         .catch((error: unknown) => reportScratchFailure(error));
     }
   };

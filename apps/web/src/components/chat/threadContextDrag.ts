@@ -40,6 +40,7 @@ export interface ThreadContextDragGhost {
   readonly y: number;
   readonly title: string;
   readonly count: number;
+  readonly ownerDocument: Document;
 }
 
 let ghost: ThreadContextDragGhost | null = null;
@@ -64,25 +65,28 @@ export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
 
 let overTarget: HTMLElement | null = null;
 
-function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
+function findDropTarget(
+  point: { x: number; y: number },
+  doc: Document = document,
+): HTMLElement | null {
   return (
-    document
-      .elementFromPoint(point.x, point.y)
-      ?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ?? null
+    doc.elementFromPoint(point.x, point.y)?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ??
+    null
   );
 }
 
 export function moveThreadContextDrag(
   point: { x: number; y: number },
   label: { title: string; count: number },
+  ownerDocument: Document = document,
 ) {
-  const target = findDropTarget(point);
+  const target = findDropTarget(point, ownerDocument);
   if (target !== overTarget) {
     overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
     target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
     overTarget = target;
   }
-  setGhost({ x: point.x, y: point.y, ...label });
+  setGhost({ x: point.x, y: point.y, ...label, ownerDocument });
 }
 
 export function endThreadContextDrag() {
@@ -94,8 +98,9 @@ export function endThreadContextDrag() {
 export function dropThreadContext(
   point: { x: number; y: number },
   threads: ReadonlyArray<ThreadContextDropRef>,
+  ownerDocument: Document = document,
 ): boolean {
-  const target = findDropTarget(point);
+  const target = findDropTarget(point, ownerDocument);
   if (!target || threads.length === 0) return false;
   target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
   return true;

@@ -1,11 +1,9 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams } from "@tanstack/react-router";
 
-import {
-  resolveThreadRouteRef,
-  resolveThreadRouteTarget,
-  type ThreadRouteTarget,
-} from "../threadRoutes";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import { useThreadPopoutStore } from "../threadPopoutStore";
+import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../threadRoutes";
 
 function useThreadRouteIds() {
   const environmentId = useParams({ strict: false, select: (params) => params.environmentId });
@@ -16,9 +14,20 @@ function useThreadRouteIds() {
 export function useThreadRouteTarget(): ThreadRouteTarget | null {
   const { environmentId, threadId } = useThreadRouteIds();
   const draftId = useParams({ strict: false, select: (params) => params.draftId });
+  const ownerWindow = useOwnerWindow();
+  const popout = useThreadPopoutStore((state) =>
+    ownerWindow === window
+      ? undefined
+      : state.popouts.find((entry) => entry.window === ownerWindow),
+  );
+  if (popout !== undefined) {
+    if (popout.kind === "thread") return { kind: "server", threadRef: popout.threadRef };
+    return popout.activeTarget;
+  }
   return resolveThreadRouteTarget({ environmentId, threadId, draftId });
 }
 
 export function useThreadRouteRef(): ScopedThreadRef | null {
-  return resolveThreadRouteRef(useThreadRouteIds());
+  const target = useThreadRouteTarget();
+  return target?.kind === "server" ? target.threadRef : null;
 }
