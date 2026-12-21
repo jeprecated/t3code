@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -17,7 +18,6 @@ import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "~/state/olderS
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { revealGroupPopout, revealThreadPopout } from "~/threadPopoutStore";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
 
 import { type CommandPaletteActionItem, ITEM_ICON_CLASS } from "./CommandPalette.logic";
 import { CommandPaletteContent } from "./CommandPaletteContent";
@@ -32,6 +32,7 @@ const NO_LISTED_THREADS: ReadonlyArray<never> = [];
 
 export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => void }) {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [includeSettled, setIncludeSettled] = useState(false);
@@ -89,6 +90,7 @@ export function ThreadSwitcher(props: { readonly setOpen: (open: boolean) => voi
       titleTrailingContent: <ThreadRowTrailingStatus thread={thread} />,
       timestamp: formatRelativeTimeLabel(
         thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
+        messages,
       ),
       icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
