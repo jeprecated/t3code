@@ -148,9 +148,10 @@ function useRunScopedPlan() {
   };
 }
 
-export function useUpdateScopedSettings() {
+export function useUpdateScopedSettings(onlyTargets?: readonly ScopedSettingsTarget[]) {
   const m = useMessages();
-  const { scope, environments, deviceOnly, targets, target } = useSettingsScope();
+  const { scope, environments, deviceOnly, targets: scopeTargets, target } = useSettingsScope();
+  const targets = onlyTargets ?? scopeTargets;
   const run = useRunScopedPlan();
   /**
    * `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. `source`
@@ -183,7 +184,14 @@ export function useUpdateScopedSettings() {
           );
     run(
       environments,
-      (current) => planScopedSettingsPatch(receivingScope, current, patch, { deviceOnly }, m),
+      (current) =>
+        planScopedSettingsPatch(
+          receivingScope,
+          current,
+          patch,
+          { deviceOnly, targets: onlyTargets },
+          m,
+        ),
       options?.onFailed,
     );
   };
