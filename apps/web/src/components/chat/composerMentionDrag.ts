@@ -1,6 +1,8 @@
-import { EnvironmentId, PullRequestContextMetadata, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import { Option, Schema } from "effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 

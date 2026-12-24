@@ -19,7 +19,7 @@ export const SideThreadsOpenContext = createContext(true);
 /**
  * The handlers every row, card and chip that opens a subagent, a side chat or a linked thread
  * shares: click and Enter open it where the setting says, the modifier or a middle click in the
- * other place, and the context menu names both. Pass `panel: false` where no panel can show it.
+ * other place. Pass `panel: false` to hide the panel action outside pop-outs too.
  * Where threads cannot be opened (`SideThreadsOpenContext`) it gives no handlers at all.
  */
 export function useSideThreadTrigger() {

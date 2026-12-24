@@ -1,11 +1,8 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import {
-  EnvironmentId,
-  ThreadGroup,
-  ThreadId,
-  type AssistantCitation,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
@@ -19,6 +16,7 @@ import {
 } from "./hooks/useLocalStorage";
 import type { AppRouter } from "./router";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
+import { trackPenPresses } from "./lib/pressPointer";
 
 const POPOUT_WINDOWS_STORAGE_KEY = "t3code:popout-windows:v1";
 
@@ -1294,6 +1292,7 @@ function trackWindowButtons(child: Document, name: string): () => void {
   if (typeof onChange !== "function") return () => {};
   return onChange((fullscreen) => {
     child.body.toggleAttribute("data-popout-window-buttons", !fullscreen);
+    child.body.toggleAttribute("data-window-fullscreen", fullscreen);
   }, name);
 }
 
@@ -1382,6 +1381,7 @@ async function openPopoutWindow<
     const child = window.open("about:blank", name, "popup");
     if (child === null) return "failed";
     makeNodesWithThisDocument(child.document);
+    trackPenPresses(child.document);
     const stopMirroringDocument = mirrorDocumentStyles(child.document);
     // Subscribe synchronously after window.open so an initial macOS fullscreen message from
     // did-create-window is never missed while lazy modules and styles load.

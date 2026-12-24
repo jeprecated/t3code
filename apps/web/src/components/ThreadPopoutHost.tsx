@@ -1,3 +1,5 @@
+import { APP_DISPLAY_NAME } from "~/branding";
+import { useBroadcastMode } from "~/hooks/useBroadcastMode";
 import { useAtomValue } from "@effect/atom-react";
 import {
   parseScopedThreadKey,
@@ -8,14 +10,11 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
-import {
-  AuthPreviewOperateScope,
-  isListedThreadLineage,
-  type EnvironmentId,
-  type KeybindingCommand,
-  type ScopedThreadRef,
-  type ThreadGroup,
-} from "@t3tools/contracts";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import { isListedThreadLineage, type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -145,7 +144,9 @@ import {
   resolveThreadRouteTarget,
 } from "../threadRoutes";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
+import { registerOpenFavoriteEditorCommand } from "./chat/OpenInPickerShortcut";
 import { ConfirmDialogHost } from "./ConfirmDialogHost";
+import { QuitHoldOverlay } from "./QuitHoldOverlay";
 import { dispatchPreviewAction, type PreviewAction } from "./preview/previewActionBus";
 import {
   clampThreadSidebarWidth,
@@ -494,6 +495,7 @@ function startPopoutWindow(
       },
     ),
     () => view.removeEventListener("input", onInput, true),
+    registerOpenFavoriteEditorCommand(view),
   ];
   return () => {
     for (const stop of stops) stop();
@@ -563,6 +565,7 @@ function SingleThreadPopoutWindow({ popout }: { readonly popout: SingleThreadPop
     [popout.window, readPopoutContext, readPopoutEnvironmentId],
   );
   const panelAnimations = usePanelAnimationSettings();
+  const broadcasting = useBroadcastMode(popout.window);
   const composerRef = useRef<ChatComposerHandle | null>(null);
 
   if (gone) return null;
@@ -573,7 +576,7 @@ function SingleThreadPopoutWindow({ popout }: { readonly popout: SingleThreadPop
       style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
     >
       {/* React moves a title to the head of the document it is drawn in: the native window's name. */}
-      <title>{shell?.title}</title>
+      <title>{broadcasting ? APP_DISPLAY_NAME : shell?.title}</title>
       <RouterContextProvider router={popoutRouter}>
         <OwnerWindowContext value={popout.window}>
           <PortalContainerContext value={popout.popups}>
@@ -590,6 +593,7 @@ function SingleThreadPopoutWindow({ popout }: { readonly popout: SingleThreadPop
           </PortalContainerContext>
         </OwnerWindowContext>
       </RouterContextProvider>
+      <QuitHoldOverlay />
     </div>,
     popout.chat,
   );

@@ -1,12 +1,7 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import {
-  EnvironmentId,
-  MessageId,
-  ProjectId,
-  ThreadId,
-  type AssistantCitation,
-  type ThreadGroup,
-} from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { shallow } from "zustand/shallow";
 

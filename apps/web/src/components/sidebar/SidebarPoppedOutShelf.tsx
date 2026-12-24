@@ -1,13 +1,10 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ContextMenuItem,
-  ContextMenuSource,
-  EnvironmentId,
-  ScopedThreadRef,
-  ThreadGroup,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { T, useGT, useMessages } from "gt-react";
 import { MoonIcon, SquareArrowDownLeftIcon, SquareArrowOutUpRightIcon } from "lucide-react";

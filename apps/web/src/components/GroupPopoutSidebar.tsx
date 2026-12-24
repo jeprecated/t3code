@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
@@ -24,16 +23,12 @@ import {
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuSource,
-  type EnvironmentId,
-  type ProjectIconColor,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-  type ThreadGroup,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useRouter } from "@tanstack/react-router";
 import { T, msg, part, plural, useGT, useMessages, type M } from "gt-react";
@@ -149,12 +144,7 @@ import {
   type SidebarSection,
   type ThreadGroupDestination,
 } from "./Sidebar.logic";
-import {
-  pickSnoozePreset,
-  resolveSnoozePresets,
-  snoozeWakeLabel,
-  type SnoozePreset,
-} from "./Sidebar.snooze";
+import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { type SidebarRouteReveal, useActiveRowReveal } from "./sidebar/routeReveal";
 import {
   SidebarDraftBlock,
@@ -167,7 +157,7 @@ import {
   type SidebarProviderEntry,
   type SidebarSweepAction,
 } from "./sidebar/SidebarThreadRow";
-import { useSidebarLookups } from "./sidebar/useSidebarLookups";
+import { NO_EXCLUDED_ENVIRONMENTS, useSidebarLookups } from "./sidebar/useSidebarLookups";
 import {
   buildDraftActionMenuItems,
   buildSidebarThreadMenuItems,
@@ -269,7 +259,6 @@ function reportBulkFailure(
 function partitionGroupMembers(input: {
   readonly members: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly clockKey: string;
   readonly ignoreGroups?: boolean | undefined;
   readonly workingShelfEnabled?: boolean | undefined;
@@ -282,8 +271,6 @@ function partitionGroupMembers(input: {
     threads: input.members,
     now,
     delegatedUnderParent: input.delegatedUnderParent,
-    snoozeEnvironmentIds: input.serverConfigs,
-    settlementEnvironmentIds: input.serverConfigs,
     workingShelfEnabled: input.workingShelfEnabled === true,
     ignoreGroups: input.ignoreGroups === true,
     isWorking: input.isWorking,
@@ -438,7 +425,7 @@ function GroupActionsMenu(props: {
   readonly snoozedThreads: readonly EnvironmentThreadShell[];
   readonly settledThreads: readonly EnvironmentThreadShell[];
   readonly destinations: readonly ThreadGroupDestination[];
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
+  readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly timestampFormat: TimestampFormat;
   readonly preciseNow: string;
   readonly buttonSize: "icon-xs" | "icon-sm";
@@ -811,7 +798,7 @@ export function GroupPopoutSidebar(props: {
     projectByKey,
     projectDisplayNameByKey,
     projectIconFallbacksByKey,
-  } = useSidebarLookups();
+  } = useSidebarLookups(NO_EXCLUDED_ENVIRONMENTS);
   const delegatedUnderParent = useDelegatedUnderParent();
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const environmentMachineById = useEnvironmentMachines();
@@ -938,7 +925,6 @@ export function GroupPopoutSidebar(props: {
   const fullPartition = partitionGroupMembers({
     members,
     delegatedUnderParent,
-    serverConfigs,
     clockKey,
     ignoreGroups: !showGroupedSections,
     workingShelfEnabled,
@@ -981,7 +967,6 @@ export function GroupPopoutSidebar(props: {
         : partitionGroupMembers({
             members: groupMembers,
             delegatedUnderParent,
-            serverConfigs,
             clockKey,
           });
     const destinations: readonly ThreadGroupDestination[] = threadGroupDestinations({
@@ -1995,11 +1980,7 @@ export function GroupPopoutSidebar(props: {
         dropVerb={null}
         dragOverPinned={false}
         sweepAction={null}
-        snoozeWakeLabelText={
-          section === "snoozed" && thread.snoozedUntil != null
-            ? snoozeWakeLabel(thread.snoozedUntil, { now: preciseNow }, messages)
-            : null
-        }
+        snoozedUntil={section === "snoozed" ? (thread.snoozedUntil ?? null) : null}
         wokeAt={threadWokeAt(thread, { now: preciseNow })}
         isActive={highlightedThreadKey === threadKey}
         revealRef={highlightedThreadKey === threadKey ? revealActiveRow : undefined}
