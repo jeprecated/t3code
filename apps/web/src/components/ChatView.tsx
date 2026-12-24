@@ -237,7 +237,6 @@ import { PopoverCreateHandle } from "./ui/popover";
 import {
   selectThreadPanelOpen,
   selectThreadRightPanelState,
-  withoutConversationSurfaces,
   useRightPanelStore,
 } from "../rightPanelStore";
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
@@ -637,7 +636,8 @@ export default function ChatView(props: ChatViewProps) {
   const view = useOwnerWindow();
   // A thread pop-out draws the whole workspace in its own window. It is pinned to its thread:
   // only the main window's chat follows the app's route and takes app-wide actions.
-  const poppedOut = !embedded && view !== window;
+  const inPopoutWindow = view !== window;
+  const poppedOut = !embedded && inPopoutWindow;
   const panelHostWorktreePath = useQuietThreadShellSelector(
     parentPanel?.hostRef ?? null,
     selectShellWorktreePath,
@@ -854,12 +854,12 @@ export default function ChatView(props: ChatViewProps) {
   const routeCitationKey = useLocation({ select: selectAssistantCitationKey });
   // A pop-out's quote is its own: the URL belongs to the main window.
   const popoutCitation = useThreadPopoutStore((state) =>
-    poppedOut ? state.citations[routeThreadKey] : undefined,
+    inPopoutWindow ? state.citations[routeThreadKey] : undefined,
   );
   const routeCitation =
     routeCitationHref === null ? null : assistantCitationFromLocation(routeCitationHref);
-  const locationCitation = poppedOut ? (popoutCitation?.citation ?? null) : routeCitation;
-  const citationActivation = poppedOut
+  const locationCitation = inPopoutWindow ? (popoutCitation?.citation ?? null) : routeCitation;
+  const citationActivation = inPopoutWindow
     ? (popoutCitation?.activation ?? "")
     : (routeCitationKey ?? routeCitationHref ?? "");
   const citationRequest = (
@@ -1313,12 +1313,9 @@ export default function ChatView(props: ChatViewProps) {
   if (anchorRunSettled) {
     setTimelineAnchor({ threadKey: activeThreadKey, messageId: null });
   }
-  const storedRightPanelState = useRightPanelStore((state) =>
+  const rightPanelState = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
-  const rightPanelState = poppedOut
-    ? withoutConversationSurfaces(storedRightPanelState)
-    : storedRightPanelState;
   const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
   const activeRightPanelSurface = rightPanelState.isOpen
     ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
@@ -1338,11 +1335,9 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelOpen = rightPanelState.isOpen;
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
-  // `usePanelPresence` keeps the last open value and compares it by identity, so it takes the
-  // store's own object. An object built in this render is new each time, and renders forever.
   const rightPanelPresence = usePanelPresence(
     rightPanelOpen && activeThreadRef !== null,
-    storedRightPanelState,
+    rightPanelState,
     panelAnimationsActive,
     activeThreadKey,
     panelAnimationDurationMs,
@@ -1352,10 +1347,7 @@ export default function ChatView(props: ChatViewProps) {
     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
   // What the panel draws, which outlives `rightPanelState` while the panel animates closed.
-  const renderedRightPanelState =
-    rightPanelPresence.value !== null && poppedOut
-      ? withoutConversationSurfaces(rightPanelPresence.value)
-      : rightPanelPresence.value;
+  const renderedRightPanelState = rightPanelPresence.value;
   const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
   const renderedRightPanelSurface =
     renderedRightPanelSurfaces.find(
@@ -2495,7 +2487,6 @@ export default function ChatView(props: ChatViewProps) {
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
     enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
-    poppedOut,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
     runningTurnId: activeRunningTurnId,
@@ -3494,8 +3485,6 @@ export default function ChatView(props: ChatViewProps) {
   // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
   const sideChatsOffered =
     !embedded &&
-    // A pop-out shows one conversation.
-    !poppedOut &&
     canOperateThread &&
     activeThread?.lineage.sideChat !== true &&
     !isSubagentThread &&
@@ -3528,17 +3517,15 @@ export default function ChatView(props: ChatViewProps) {
           ? gt`Side chats are not ready yet. Try again in a moment.`
           : serverConfig.environment.capabilities.sideChats !== true
             ? gt`Update this environment's T3 Code server to use side chats.`
-            : poppedOut
-              ? gt`Return to the main window to start a side chat.`
-              : sideChatsOffered && !isServerThread
-                ? gt`Side chats start after the first message.`
-                : sideChat.available &&
-                    orchestrationV2WorktreePending(
-                      activeThread?.worktreePath ?? null,
-                      serverProjection?.runs ?? [],
-                    )
-                  ? gt`Available once the thread's worktree is set up.`
-                  : null;
+            : sideChatsOffered && !isServerThread
+              ? gt`Side chats start after the first message.`
+              : sideChat.available &&
+                  orchestrationV2WorktreePending(
+                    activeThread?.worktreePath ?? null,
+                    serverProjection?.runs ?? [],
+                  )
+                ? gt`Available once the thread's worktree is set up.`
+                : null;
   const openSideChatStable = useStableCallback(() => void sideChat.open());
   // The citation goes to the side chat's own draft, unsent; this thread's draft stays as it is.
   const askInSideChatStable = useStableCallback((citation: AssistantCitation) =>

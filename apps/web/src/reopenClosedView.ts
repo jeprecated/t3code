@@ -3,8 +3,8 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
 import { openPreviewSession } from "./components/preview/openPreviewSession";
+import { rightPanelHostRef } from "./rightPanelHosts";
 import {
-  rightPanelHostRef,
   type RightPanelSurface,
   selectThreadRightPanelState,
   type ThreadRightPanelState,

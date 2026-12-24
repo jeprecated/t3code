@@ -47,7 +47,8 @@ import {
   type ShortcutMatchContext,
 } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
-import { OwnerWindowContext, isElementOfAnyWindow } from "../lib/ownerWindow";
+import { OwnerWindowContext, isElementOfAnyWindow, useOwnerWindow } from "../lib/ownerWindow";
+import { usePopoutPanelHost } from "../lib/sideChatPane";
 import {
   isBrowserSurfaceFocused,
   isPanelFindAvailable,
@@ -62,11 +63,7 @@ import {
 } from "../lib/workspaceFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { usePanelAnimationSettings } from "../panelAnimations";
-import {
-  selectThreadRightPanelState,
-  useRightPanelStore,
-  withoutConversationSurfaces,
-} from "../rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import type { AppRouter } from "../router";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
@@ -124,6 +121,7 @@ import {
   removeGroupFromPopout,
   restoreGroupsPopout,
   restoreThreadPopout,
+  revealThreadPopout,
   setGroupPopoutGrouped,
   setGroupPopoutTarget,
   settlePendingPopoutRestore,
@@ -202,8 +200,9 @@ function readGroupPanelsOpen(threadRef: ScopedThreadRef | null) {
   if (threadRef === null) {
     return { terminalOpen: false, previewOpen: false, rightPanelOpen: false };
   }
-  const rightPanelState = withoutConversationSurfaces(
-    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef),
+  const rightPanelState = selectThreadRightPanelState(
+    useRightPanelStore.getState().byThreadKey,
+    threadRef,
   );
   const activeSurface = rightPanelState.isOpen
     ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
@@ -233,8 +232,8 @@ export function createPopoutRouter(
 ): AppRouter {
   const navigate = (options: NavigateOptions) => {
     const location = router.buildLocation(options);
-    // Navigations carrying a hash (e.g. a side-chat citation reveal on a parent thread) require
-    // the main window router because pop-outs suppress conversation tabs and never read URL hashes.
+    // Only the main window reads a quote from the URL hash. `openAssistantCitation` hands a quote
+    // whose thread is popped out to that window before it gets here.
     if (location.hash === "") {
       const ownerPopout =
         owner.kind === "group" ? findGroupPopoutByKey(owner.popoutKey) : undefined;
@@ -1693,6 +1692,8 @@ export function PoppedOutThreadState({
   const resolvedOwnerGroup = useThreadOwnerGroup(threadRef);
   const ownerGroup = ownerGroupOverride ?? resolvedOwnerGroup;
   const groupPopoutByGroupId = useGroupPopout(ownerGroup?.id ?? null);
+  const inMainWindow = useOwnerWindow() === window;
+  const panelHost = usePopoutPanelHost(threadRef);
   const groupPopout =
     singlePopout !== undefined
       ? undefined
@@ -1727,30 +1728,53 @@ export function PoppedOutThreadState({
           ) : null}
         </EmptyHeader>
         <EmptyContent className="flex-row justify-center">
-          <Button
-            size="sm"
-            onClick={() =>
-              matchedGroup
-                ? returnGroupFromPopout(matchedGroup.id)
-                : closeGroupPopoutWindow(groupPopout.key)
-            }
-          >
-            <T>Return group here</T>
-          </Button>
+          {inMainWindow ? (
+            <Button
+              size="sm"
+              onClick={() =>
+                matchedGroup
+                  ? returnGroupFromPopout(matchedGroup.id)
+                  : closeGroupPopoutWindow(groupPopout.key)
+              }
+            >
+              <T>Return group here</T>
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="outline"
-            onClick={() =>
-              matchedGroup
-                ? revealOrWakeGroupPopout(matchedGroup.id, { kind: "server", threadRef }, messages)
-                : revealOrWakeGroupPopoutByKey(
-                    groupPopout.key,
-                    { kind: "server", threadRef },
-                    messages,
-                  )
-            }
+            onClick={() => {
+              if (panelHost !== null && revealThreadPopout(panelHost)) return;
+              const target = { kind: "server", threadRef } as const;
+              if (matchedGroup) revealOrWakeGroupPopout(matchedGroup.id, target, messages);
+              else revealOrWakeGroupPopoutByKey(groupPopout.key, target, messages);
+            }}
           >
             {snoozed ? <T>Open window</T> : <T>Show window</T>}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  if (singlePopout === undefined && panelHost !== null) {
+    return (
+      <Empty className="flex-1">
+        <EmptyHeader>
+          <EmptyTitle>
+            <T>This thread is open in another window's side panel</T>
+          </EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent className="flex-row justify-center">
+          <Button
+            size="sm"
+            onClick={() =>
+              useRightPanelStore.getState().closeSurface(panelHost, `thread:${threadRef.threadId}`)
+            }
+          >
+            <T>Bring back here</T>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => revealThreadPopout(panelHost)}>
+            <T>Show window</T>
           </Button>
         </EmptyContent>
       </Empty>

@@ -28,6 +28,7 @@ import { isWindowsPlatform } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
+import { readThreadOwnerGroup } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
@@ -48,8 +49,13 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
-import { revealOrWakeGroupPopout, revealOrWakeThreadPopout } from "../threadPopoutActions";
-import { isGroupPoppedOut, isThreadPoppedOut, isThreadPopoutFocused } from "../threadPopoutStore";
+import { revealOrWakeOwningPopout, revealOrWakeThreadPopout } from "../threadPopoutActions";
+import {
+  isGroupPoppedOut,
+  isThreadPoppedOut,
+  isThreadPopoutFocused,
+  threadPopoutWindow,
+} from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -286,20 +292,15 @@ export function startThreadNotifications(
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
-    const threadGroupId = registry.get(environmentThreadShells.threadShellAtom(threadRef))?.group
-      ?.id;
+    const threadGroupId = readThreadOwnerGroup(threadRef)?.id;
     const ownedByPopout =
       isThreadPoppedOut(threadRef) ||
+      threadPopoutWindow(threadRef) !== undefined ||
       (threadGroupId !== undefined && isGroupPoppedOut(threadGroupId));
-    const revealPoppedOutThread = () => {
-      if (revealOrWakeThreadPopout(threadRef, m)) return true;
-      const currentGroupId = registry.get(environmentThreadShells.threadShellAtom(threadRef))?.group
-        ?.id;
-      return (
-        currentGroupId !== undefined &&
-        revealOrWakeGroupPopout(currentGroupId, { kind: "server", threadRef }, m)
-      );
-    };
+    // A side chat without its own window is a tab in its parent's.
+    const revealPoppedOutThread = () =>
+      revealOrWakeThreadPopout(threadRef, m) ||
+      revealOrWakeOwningPopout(resolveThreadOpenRoute(threadRef, thread, false), m);
     const openThread = () =>
       void router.navigate({
         to: "/$environmentId/$threadId",

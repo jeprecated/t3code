@@ -13,7 +13,7 @@ import {
 import { create, useStore } from "zustand";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import type { ThemeAppearance } from "~/themePalette";
-import { rightPanelHostRef } from "../../rightPanelStore";
+import { rightPanelHostRef } from "../../rightPanelHosts";
 import { threadPopoutWindow } from "../../threadPopoutStore";
 import type { ThreadFindPositionReader, ThreadFindStart } from "./threadFind";
 
@@ -194,8 +194,8 @@ export function closeThreadFind(): void {
 }
 
 /** Closes find if it is open in `threadKey`, leaving another thread's find alone. */
-export function closeThreadFindIn(threadKey: string): void {
-  const store = findStoreFor(threadKey);
+export function closeThreadFindIn(threadKey: string, view?: Window): void {
+  const store = view ? threadFindStoreOf(view) : findStoreFor(threadKey);
   const state = store.getState();
   if (state.threadKey === threadKey) store.setState({ ...CLOSED_THREAD_FIND, seed: state.seed });
   else if (state.seed?.threadKey === threadKey) store.setState({ seed: null });

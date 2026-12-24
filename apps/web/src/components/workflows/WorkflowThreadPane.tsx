@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 
 import { ComposerHandleContext } from "../../composerHandleContext";
-import type { SideChatParentPanel } from "../../lib/sideChatPane";
+import { type SideChatParentPanel, usePopoutPanelHost } from "../../lib/sideChatPane";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentShellStatus } from "../../state/shell";
@@ -72,7 +72,8 @@ function ConnectedWorkflowThreadPane({ threadRef }: { readonly threadRef: Scoped
   const family = useEnvironmentQuery(
     missing ? threadFamilies.familyAtom(threadRef.environmentId, threadRef.threadId) : null,
   );
-  const poppedOut = useThreadPopout(threadRef) !== undefined;
+  const popoutHost = usePopoutPanelHost(threadRef);
+  const poppedOut = useThreadPopout(threadRef) !== undefined || popoutHost !== null;
   const openFull = () => openThreadPage(threadRef);
   // The diff panel and the terminal drawer belong to the full thread view, so both lead there.
   const panel: SideChatParentPanel = {

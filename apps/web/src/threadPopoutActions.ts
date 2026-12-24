@@ -475,6 +475,15 @@ export function returnGroupFromPopout(groupId: string): void {
   removeGroupFromPopout(popout.key, groupId, nextTarget);
 }
 
+/** Raises or wakes the window that owns `threadRef`: its own, or its group's, switched to it. */
+export function revealOrWakeOwningPopout(threadRef: ScopedThreadRef, m?: M): boolean {
+  if (revealOrWakeThreadPopout(threadRef, m)) return true;
+  const groupId = readThreadOwnerGroup(threadRef)?.id;
+  return (
+    groupId !== undefined && revealOrWakeGroupPopout(groupId, { kind: "server", threadRef }, m)
+  );
+}
+
 /**
  * Releases `threadRef` from any pop-out currently owning it so the main window can mount it
  * immediately: closes its standalone pop-out, and moves any group pop-out displaying it onto

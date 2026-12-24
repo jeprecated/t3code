@@ -10,6 +10,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { useClosedViewStore } from "./closedViewStore";
 import { resolveStorage } from "./lib/storage";
+import { panelHostOf, rightPanelHostRef } from "./rightPanelHosts";
 import type { LinkedThreadTarget } from "@t3tools/client-runtime/linked-thread";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -314,7 +315,7 @@ interface RightPanelStoreState {
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   setMaximized: (ref: ScopedThreadRef, maximized: boolean) => void;
-  toggleVisibility: (ref: ScopedThreadRef, inPopout?: boolean) => void;
+  toggleVisibility: (ref: ScopedThreadRef) => void;
   setThreadPanelOpen: (
     ref: ScopedThreadRef,
     presentation: ThreadPanelPresentation,
@@ -610,30 +611,13 @@ const automaticUpdate = (
   ...updateThread(state, threadKey, updater),
 });
 
-// A side chat pane has no panel of its own, so its panel actions open in its parent's panel.
-const panelHosts = new Map<string, ScopedThreadRef>();
-
-/** Routes `guest`'s panel actions to `host`'s panel until the returned cleanup runs. */
-export function hostRightPanel(guest: ScopedThreadRef, host: ScopedThreadRef): () => void {
-  const guestKey = scopedThreadKey(guest);
-  panelHosts.set(guestKey, host);
-  return () => {
-    if (panelHosts.get(guestKey) === host) panelHosts.delete(guestKey);
-  };
-}
-
-/** The thread whose panel shows `ref`'s panel actions, so it also owns their browser tabs. */
-export function rightPanelHostRef(ref: ScopedThreadRef): ScopedThreadRef {
-  return panelHosts.get(scopedThreadKey(ref)) ?? ref;
-}
-
 const userAction = (
   state: RightPanelStoreState,
   guestKey: string,
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
   closesView = false,
 ): Partial<RightPanelStoreState> => {
-  const host = panelHosts.get(guestKey);
+  const host = panelHostOf(guestKey);
   const threadKey = host === undefined ? guestKey : scopedThreadKey(host);
   return userActionOnThread(state, threadKey, updater, closesView);
 };
@@ -1699,20 +1683,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return maximized ? { ...rest, maximized: true } : rest;
           }),
         ),
-      toggleVisibility: (ref, inPopout) =>
+      toggleVisibility: (ref) =>
         set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) => {
-            // With only hidden tabs, explicitly opening the panel shows the launcher.
-            if (
-              inPopout &&
-              current.activeSurfaceId !== null &&
-              current.surfaces.every(isConversationSurface)
-            ) {
-              const { maximized: _maximized, ...rest } = current;
-              return { ...rest, isOpen: true, activeSurfaceId: null };
-            }
-            return { ...current, isOpen: !current.isOpen };
-          }),
+          userAction(state, scopedThreadKey(ref), (current) => ({
+            ...current,
+            isOpen: !current.isOpen,
+          })),
         ),
       setThreadPanelOpen: (ref, presentation, open) =>
         set((state) => ({
@@ -1836,27 +1812,6 @@ useRightPanelStore.subscribe((next, previous) => {
     }
   }
 });
-
-function isConversationSurface(surface: RightPanelSurface) {
-  return surface.kind === "thread" || surface.kind === "linked-thread";
-}
-
-/**
- * A panel as a thread pop-out shows it: without the tabs that hold another conversation. A
- * pop-out has one conversation, and the stored tabs wait for the thread to return.
- */
-export function withoutConversationSurfaces(state: ThreadRightPanelState): ThreadRightPanelState {
-  const surfaces = state.surfaces.filter((surface) => !isConversationSurface(surface));
-  if (surfaces.length === state.surfaces.length) return state;
-  if (
-    state.activeSurfaceId === null ||
-    surfaces.some((surface) => surface.id === state.activeSurfaceId)
-  ) {
-    return { ...state, surfaces };
-  }
-  const fallback = surfaces[0];
-  return fallback ? { ...state, surfaces, activeSurfaceId: fallback.id } : EMPTY_THREAD_STATE;
-}
 
 export function selectThreadRightPanelState(
   byThreadKey: Record<string, ThreadRightPanelState>,

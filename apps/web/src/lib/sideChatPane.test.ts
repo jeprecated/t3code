@@ -4,6 +4,8 @@ import { expect, it } from "vite-plus/test";
 
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadRightPanelState } from "../rightPanelStore";
+import { hostRightPanel } from "../rightPanelHosts";
+import { threadPopoutWindow, useThreadPopoutStore } from "../threadPopoutStore";
 import { openSideThread, resolveThreadOpenRoute } from "./sideChatPane";
 
 const environmentId = EnvironmentId.make("environment:test");
@@ -54,4 +56,37 @@ it("opens a side thread beside the thread the click was in, or in its place", ()
   expect(open({ threadRef: sideChatRef, panelRef: null, intent: "panel" })).toBe("main");
   expect(navigated).toEqual([sideChatRef, mainRef, elsewhere, sideChatRef]);
   expect(surfaces()).toHaveLength(1);
+});
+
+it("opens side threads as tabs in their parent's pop-out window", () => {
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
+  using stack = new DisposableStack();
+  const popoutWindow = {} as Window;
+  useThreadPopoutStore.setState({
+    popouts: [
+      { kind: "thread", key: "environment:test:main", threadRef: mainRef, window: popoutWindow },
+    ],
+  } as never);
+  stack.defer(() => useThreadPopoutStore.setState({ popouts: [] }));
+  const sideChat = { lineage: { sideChat: true, parentThreadId: mainRef.threadId } as never };
+
+  for (const fromPopout of [true, false]) {
+    expect(resolveThreadOpenRoute(sideChatRef, sideChat, fromPopout)).toEqual(mainRef);
+  }
+  expect(
+    openSideThread({
+      threadRef: sideChatRef,
+      panelRef: mainRef,
+      intent: "primary",
+      navigate: () => expect.unreachable(),
+    }),
+  ).toBe("panel");
+  expect(
+    selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, mainRef)?.id,
+  ).toBe("thread:side-chat");
+
+  // Focus, find and overlays look for the tab in the window that draws it.
+  expect(threadPopoutWindow(sideChatRef)).toBeUndefined();
+  stack.defer(hostRightPanel(sideChatRef, mainRef));
+  expect(threadPopoutWindow(sideChatRef)).toBe(popoutWindow);
 });

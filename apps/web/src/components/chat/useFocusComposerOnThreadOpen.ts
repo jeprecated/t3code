@@ -19,18 +19,18 @@ export function useFocusComposerOnThreadOpen(
       root,
       focusComposer: (sideChatId) => {
         // Keep focus on a sidebar rename input or the draft project picker trigger.
-        const active = root.ownerDocument.activeElement;
+        const doc = root.ownerDocument;
+        const active = doc.activeElement;
         if (active?.matches("[data-sidebar-row] input, [data-draft-project-trigger]")) return;
-        // Thread pop-outs leave conversation tabs in the main window.
-        if (sideChatId && root.ownerDocument === document) {
-          if (window.matchMedia("(pointer: coarse)").matches) return;
+        if (sideChatId) {
+          if ((doc.defaultView ?? window).matchMedia("(pointer: coarse)").matches) return;
           const selector = `[data-side-chat-pane="${CSS.escape(sideChatId)}"] [data-workspace-area="composer"] [contenteditable="true"]`;
-          const editor = document.querySelector<HTMLElement>(selector);
+          const editor = doc.querySelector<HTMLElement>(selector);
           if (editor && canReturnFocusTo(editor)) {
             editor.focus({ preventScroll: true });
-            if (document.activeElement === editor) return;
+            if (doc.activeElement === editor) return;
           }
-          requestWorkspaceFocus({ area: "panel", selector });
+          requestWorkspaceFocus({ area: "panel", selector }, doc);
           return;
         }
         focusComposer();

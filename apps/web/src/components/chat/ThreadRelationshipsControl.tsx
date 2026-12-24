@@ -101,12 +101,8 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
-import {
-  rightPanelHostRef,
-  selectThreadRightPanelState,
-  useRightPanelStore,
-  withoutConversationSurfaces,
-} from "../../rightPanelStore";
+import { rightPanelHostRef } from "../../rightPanelHosts";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { activePopoutTargetKeyForWindow } from "../../threadPopoutStore";
 
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -583,8 +579,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const navigate = useNavigate();
   const view = useOwnerWindow();
   const subagentsOpen = useRightPanelStore((state) => {
-    const stored = selectThreadRightPanelState(state.byThreadKey, rightPanelHostRef(ref));
-    const panel = view !== window ? withoutConversationSurfaces(stored) : stored;
+    const panel = selectThreadRightPanelState(state.byThreadKey, rightPanelHostRef(ref));
     return panel.isOpen && panel.activeSurfaceId === "subagents";
   });
   const toggleSubagents = () => {

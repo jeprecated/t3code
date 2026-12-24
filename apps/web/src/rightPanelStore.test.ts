@@ -3,8 +3,8 @@ import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
+import { hostRightPanel } from "./rightPanelHosts";
 import {
-  hostRightPanel,
   isPreviewFileSurface,
   migratePersistedRightPanelState,
   pullRequestSurface,

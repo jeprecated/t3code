@@ -9,6 +9,7 @@ import { create } from "zustand";
 
 import type { DraftId } from "./composerDraftStore";
 import { isElectron } from "./env";
+import { rightPanelHostRef } from "./rightPanelHosts";
 import {
   getLocalStorageItem,
   removeLocalStorageItem,
@@ -766,12 +767,12 @@ export function isGroupPoppedOut(groupId: string): boolean {
 
 /** The window that shows the thread, if it is currently hosted in a pop-out. */
 export function threadPopoutWindow(threadRef: ScopedThreadRef): Window | undefined {
-  return findThreadPopout(threadRef)?.window;
+  return (findThreadPopout(threadRef) ?? findThreadPopout(rightPanelHostRef(threadRef)))?.window;
 }
 
 /** Whether the user is looking at the thread in a pop-out window. */
 export function isThreadPopoutFocused(threadRef: ScopedThreadRef): boolean {
-  return findThreadPopout(threadRef)?.window.document.hasFocus() ?? false;
+  return threadPopoutWindow(threadRef)?.document.hasFocus() ?? false;
 }
 
 /** Shows a quote of the thread in its own window. */
@@ -782,6 +783,16 @@ export function showThreadPopoutCitation(
   useThreadPopoutStore.setState((state) => ({
     citations: { ...state.citations, [scopedThreadKey(threadRef)]: citation },
   }));
+}
+
+/** Drops a quote once the panel tab that showed it closes, so opening the tab again starts fresh. */
+export function forgetThreadPopoutCitation(threadRef: ScopedThreadRef): void {
+  const key = scopedThreadKey(threadRef);
+  useThreadPopoutStore.setState((state) => {
+    if (!(key in state.citations)) return state;
+    const { [key]: _forgotten, ...citations } = state.citations;
+    return { citations };
+  });
 }
 
 /** The pop-out that has the keyboard, if one does. */

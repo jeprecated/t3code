@@ -64,7 +64,6 @@ import {
   selectActiveRightPanel,
   selectThreadRightPanelState,
   useRightPanelStore,
-  withoutConversationSurfaces,
 } from "../rightPanelStore";
 import {
   isRecentThreadSwitcherOpen,
@@ -916,7 +915,7 @@ export function threadShortcutContext(
   const byThreadKey = useRightPanelStore.getState().byThreadKey;
   const popoutRightPanel =
     options?.popout && routeThreadRef !== null
-      ? withoutConversationSurfaces(selectThreadRightPanelState(byThreadKey, routeThreadRef))
+      ? selectThreadRightPanelState(byThreadKey, routeThreadRef)
       : null;
   const popoutActiveSurface = popoutRightPanel?.isOpen
     ? (popoutRightPanel.surfaces.find(

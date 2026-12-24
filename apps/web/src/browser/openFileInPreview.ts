@@ -20,11 +20,8 @@ import {
   setActivePreviewTab,
   updatePreviewServerSnapshot,
 } from "~/previewStateStore";
-import {
-  rightPanelHostRef,
-  selectSelectedRightPanelSurface,
-  useRightPanelStore,
-} from "~/rightPanelStore";
+import { rightPanelHostRef } from "~/rightPanelHosts";
+import { selectSelectedRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 
 import { resolveBrowserDefaults } from "./browserDefaults";
 import { getMessages, msg } from "gt-react";

@@ -25,6 +25,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
+import { usePopoutPanelHost } from "../lib/sideChatPane";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useDraftPopout, useGroupPopout, useThreadPopout } from "../threadPopoutStore";
 import {
@@ -178,7 +179,11 @@ export function ThreadRouteView({
   const groupPopout = useGroupPopout(ownedGroup?.id ?? null);
   // One view per thread, and every thread of a popped-out group stays owned by its group window so
   // switching threads inside that window never flips or reloads the main window.
-  const poppedOut = useThreadPopout(canonicalThreadRef) !== undefined || groupPopout !== undefined;
+  const popoutHost = usePopoutPanelHost(canonicalThreadRef);
+  const poppedOut =
+    useThreadPopout(canonicalThreadRef) !== undefined ||
+    groupPopout !== undefined ||
+    popoutHost !== null;
   const draftPoppedOut =
     useDraftPopout(draftId) !== undefined ||
     (draftSession?.group?.id != null && groupPopout !== undefined);
