@@ -1,28 +1,30 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalDateInEffect:off - Tab bookkeeping mirrors the Chromium tabs' wall-clock fields and runs in socket callbacks.
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   PORTHOLE_BROWSER_PROFILE_ID,
   PreviewExternalBrowserError,
-  ThreadId,
-  type PreviewAutomationActionEvent,
-  type PreviewAutomationClickInput,
-  type PreviewAutomationDragInput,
-  type PreviewAutomationEvaluateInput,
-  type PreviewAutomationHoverInput,
-  type PreviewAutomationNavigateInput,
-  type PreviewAutomationOpenInput,
-  type PreviewAutomationPressInput,
-  type PreviewAutomationRequest,
-  type PreviewAutomationScrollInput,
-  type PreviewAutomationSelectInput,
-  type PreviewAutomationSnapshotInput,
-  type PreviewAutomationStatus,
-  type PreviewAutomationTypeInput,
-  type PreviewAutomationUploadInput,
-  type PreviewAutomationWaitForInput,
   type PreviewListExternalTabsResult,
   type PreviewOpenInput,
   type PreviewSessionSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
+import type {
+  PreviewAutomationActionEvent,
+  PreviewAutomationClickInput,
+  PreviewAutomationDragInput,
+  PreviewAutomationEvaluateInput,
+  PreviewAutomationHoverInput,
+  PreviewAutomationNavigateInput,
+  PreviewAutomationOpenInput,
+  PreviewAutomationPressInput,
+  PreviewAutomationRequest,
+  PreviewAutomationScrollInput,
+  PreviewAutomationSelectInput,
+  PreviewAutomationSnapshotInput,
+  PreviewAutomationStatus,
+  PreviewAutomationTypeInput,
+  PreviewAutomationUploadInput,
+  PreviewAutomationWaitForInput,
+} from "@t3tools/contracts/previewAutomation";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import * as NodeCrypto from "node:crypto";
 import * as Duration from "effect/Duration";

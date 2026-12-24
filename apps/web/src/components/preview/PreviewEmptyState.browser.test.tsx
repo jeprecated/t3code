@@ -1,9 +1,6 @@
-import type {
-  EnvironmentId,
-  PreviewListExternalTabsResult,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewListExternalTabsResult } from "@t3tools/contracts/preview";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 

@@ -1,12 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import type {
-  EnvironmentId,
-  NewThreadPreset,
-  ScopedProjectRef,
-  ThreadGroup,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { NewThreadPreset } from "@t3tools/contracts/settings";
 import { getMessages, msg, type Msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";

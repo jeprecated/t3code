@@ -1,11 +1,11 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import {
   NEW_THREAD_PRESET_COMMAND_PATTERN,
-  type EnvironmentId,
   type KeybindingCommand,
-  type NewThreadPreset,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/keybindings";
+import type { NewThreadPreset } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { mSource, msg } from "gt-react";
 

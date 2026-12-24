@@ -2,7 +2,8 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { create } from "zustand";
 import { ClockIcon } from "lucide-react";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
-import type { EnvironmentId, ThreadSnoozePresetKeybindingCommand } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadSnoozePresetKeybindingCommand } from "@t3tools/contracts/keybindings";
 import type { SnoozePresetSetting, TimestampFormat } from "@t3tools/contracts/settings";
 import { parseTypedSnooze } from "@t3tools/client-runtime/state/thread-settled";
 

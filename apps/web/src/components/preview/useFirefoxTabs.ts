@@ -3,11 +3,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  AuthPreviewOperateScope,
-  type PreviewListExternalTabsResult,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewListExternalTabsResult } from "@t3tools/contracts/preview";
 import { useGT, useMessages } from "gt-react";
 
 import { useRightPanelStore } from "~/rightPanelStore";

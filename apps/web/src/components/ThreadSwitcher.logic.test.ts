@@ -4,7 +4,7 @@ import {
   type OlderSettled,
   type OlderSettledPages,
 } from "@t3tools/client-runtime/state/threads";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { makeThreadFixture } from "../test-fixtures";
 import type { Thread } from "../types";

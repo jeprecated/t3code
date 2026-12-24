@@ -1,4 +1,5 @@
-import type { PreviewListExternalTabsResult, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewListExternalTabsResult } from "@t3tools/contracts/preview";
 import { parseUrl } from "@t3tools/shared/url";
 import { T, useGT, Var } from "gt-react";
 import { AppWindow, Plus, RefreshCw } from "lucide-react";

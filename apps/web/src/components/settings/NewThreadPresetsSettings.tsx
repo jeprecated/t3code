@@ -1,4 +1,4 @@
-import type { NewThreadPreset } from "@t3tools/contracts";
+import type { NewThreadPreset } from "@t3tools/contracts/settings";
 import { T, useGT, useMessages } from "gt-react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";

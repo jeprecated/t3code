@@ -5,7 +5,7 @@ import {
 import { isShownUnderParent, type OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 import { normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking";
 
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { SidebarThreadSummary } from "../types";
 
