@@ -16,7 +16,8 @@ import { lazyPanel } from "../../lib/lazyPanel";
 import { isElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
 import { FILE_PREVIEW_DIALOG_ID } from "../../lib/previewFocus";
 import { isMacPlatform } from "../../lib/utils";
-import { rightPanelHostRef, useRightPanelStore } from "../../rightPanelStore";
+import { rightPanelHostRef } from "../../rightPanelHosts";
+import { useRightPanelStore } from "../../rightPanelStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   closeThreadOverlay,

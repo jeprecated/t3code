@@ -102,12 +102,9 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
-import {
-  rightPanelHostRef,
-  selectThreadRightPanelState,
-  useRightPanelStore,
-  withoutConversationSurfaces,
-} from "../../rightPanelStore";
+import { rightPanelHostRef } from "../../rightPanelHosts";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { activePopoutTargetKeyForWindow } from "../../threadPopoutStore";
 
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -443,6 +440,7 @@ function DelegatedFromRow(props: {
   const gt = useGT();
   const navigate = useNavigate();
   const router = useRouter();
+  const ownerWindow = useOwnerWindow();
   const { delegatedFrom } = props;
   const environmentLabel = useEnvironmentLabel(delegatedFrom.environmentId);
   const parentRef = scopeThreadRef(delegatedFrom.environmentId, delegatedFrom.threadId);
@@ -459,13 +457,20 @@ function DelegatedFromRow(props: {
     if (opening) return;
     setOpening(true);
     const location = router.latestLocation;
+    const popoutTargetKey = activePopoutTargetKeyForWindow(ownerWindow);
     const result = await readParent({
       environmentId: delegatedFrom.environmentId,
       input: { threadIds: [delegatedFrom.threadId] },
     });
     setOpening(false);
     // The read can outlast the user's stay on this thread; a late answer must not pull them back.
-    if (router.latestLocation !== location) return;
+    if (
+      popoutTargetKey !== null
+        ? activePopoutTargetKeyForWindow(ownerWindow) !== popoutTargetKey
+        : router.latestLocation !== location
+    ) {
+      return;
+    }
     if (result._tag === "Failure") {
       toastManager.add({ type: "error", title: gt`Could not open the parent thread` });
       return;
@@ -585,8 +590,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const navigate = useNavigate();
   const view = useOwnerWindow();
   const subagentsOpen = useRightPanelStore((state) => {
-    const stored = selectThreadRightPanelState(state.byThreadKey, rightPanelHostRef(ref));
-    const panel = view !== window ? withoutConversationSurfaces(stored) : stored;
+    const panel = selectThreadRightPanelState(state.byThreadKey, rightPanelHostRef(ref));
     return panel.isOpen && panel.activeSurfaceId === "subagents";
   });
   const toggleSubagents = () => {
@@ -736,7 +740,8 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     if (!isParent && graph.nodes.get(threadId)?.thread?.lineage.sideChat === true)
       return "sideChats";
     if (edge.kind !== "subagent" || isParent) return "related";
-    return isFinishedAgentStatus(edge.status) ? "previous" : "active";
+    const parked = edge.status === "idle" && subagentsByThreadId.get(threadId)?.parked === true;
+    return isFinishedAgentStatus(edge.status) && !parked ? "previous" : "active";
   });
   const liveShellIds = new Set(relationshipShells.map((thread) => thread.id));
   const hasOmittedAppOwnedChild = (rows: ReadonlyArray<ThreadRelationshipWalkRow>) =>
@@ -781,7 +786,10 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   }
   const { remoteActive = [], remotePrevious = [] } = Arr.groupBy(
     [...remoteByChild.values()].map((remote) => ({ remote })),
-    ({ remote }) => (isFinishedAgentStatus(remote.status) ? "remotePrevious" : "remoteActive"),
+    ({ remote }) =>
+      isFinishedAgentStatus(remote.status) && !(remote.status === "idle" && remote.parked === true)
+        ? "remotePrevious"
+        : "remoteActive",
   );
   const groups: ReadonlyArray<{
     id: string;

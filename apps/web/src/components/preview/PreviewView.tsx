@@ -112,6 +112,7 @@ import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/Server
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
+import { useFirefoxTabs } from "./useFirefoxTabs";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
 import { PreviewFindBar } from "./PreviewFindBar";
@@ -245,6 +246,7 @@ export function PreviewView({
   const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
 
   usePreviewSession(threadRef);
+  const firefox = useFirefoxTabs(threadRef);
 
   const tabId = requestedTabId ?? previewState.activeTabId;
   const runtimeTabId = tabId
@@ -258,6 +260,7 @@ export function PreviewView({
         : findActiveBrowserRecordingRuntimeTabId(threadRef, tabId)
       : null;
   const snapshot = tabId ? (previewState.sessions[tabId] ?? null) : null;
+  const firefoxTab = snapshot?.external?.provider === "porthole";
   const nativeServerTab = useRendersServerTabNatively(threadRef.environmentId, snapshot);
   const isServerTab = snapshot?.runtime === "server" && !nativeServerTab;
   const serverOwnsRendering = snapshot?.runtime === "server";
@@ -311,6 +314,8 @@ export function PreviewView({
     Object.values(previewState.sessions).some(
       (session) =>
         !isHiddenFromPanel(session, previewState.closingTabIds) &&
+        // A Porthole tab runs in the user's own Firefox, which keeps no T3 Code profile.
+        session.external === undefined &&
         isServerTab !==
           (session.runtime === "server" &&
             !rendersServerTabNatively(threadRef.environmentId, primaryEnvironmentId, session)),
@@ -531,13 +536,16 @@ export function PreviewView({
     void localApi.shell.openExternal(externalUrl).catch(() => undefined);
   };
 
-  const moveTarget = alternatePreviewRuntime(
-    threadRef.environmentId,
-    primaryEnvironmentId,
-    serverBrowser,
-    desktopLoadsLoopback,
-    snapshot,
-  );
+  // A Firefox tab lives in the user's Firefox; there is no other runtime to move it to.
+  const moveTarget = firefoxTab
+    ? null
+    : alternatePreviewRuntime(
+        threadRef.environmentId,
+        primaryEnvironmentId,
+        serverBrowser,
+        desktopLoadsLoopback,
+        snapshot,
+      );
   const moveLabel =
     moveTarget === "server"
       ? environmentLabel === null
@@ -574,6 +582,20 @@ export function PreviewView({
     }
     openPanel(() => useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId));
     await closePreviewSession({ closePreview, snapshot, tabId, threadRef });
+  };
+
+  /** Attaching from a blank tab's empty state replaces that tab instead of adding one beside it. */
+  const handleAttachFirefoxTab = async (firefoxTabId?: string) => {
+    const blank = snapshot && tabId && snapshot.navStatus._tag === "Idle" ? snapshot : null;
+    const attached = await firefox.attach(firefoxTabId);
+    if (attached && blank && tabId) {
+      await closePreviewSession({ closePreview, snapshot: blank, tabId, threadRef });
+    }
+  };
+
+  const handleCloseInFirefox = () => {
+    if (!tabId || !snapshot) return;
+    void closePreviewSession({ closePreview, snapshot, tabId, threadRef, closeExternal: true });
   };
 
   const handlePictureInPicture = () => {
@@ -1092,7 +1114,14 @@ export function PreviewView({
             : undefined
         }
         leadingActions={
-          activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
+          firefoxTab ? (
+            <SharedTooltipTrigger
+              render={<Badge variant="outline" className="shrink-0" />}
+              label={gt`Your Firefox tab, shared through Porthole`}
+            >
+              <T>Firefox</T>
+            </SharedTooltipTrigger>
+          ) : activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
             <SharedTooltipTrigger
               render={<Badge variant="outline" className="max-w-28 shrink-0" />}
               label={profileLabel}
@@ -1121,6 +1150,17 @@ export function PreviewView({
                 ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
                 : {})}
               profileLabel={profileLabel}
+              {...(firefox.listing
+                ? {
+                    firefox: {
+                      tabs: firefox.listing.tabs,
+                      canOpen: firefox.listing.connected && firefox.listing.sharedWindows > 0,
+                      onAttach: (firefoxTabId?: string) =>
+                        void handleAttachFirefoxTab(firefoxTabId),
+                    },
+                  }
+                : {})}
+              {...(firefoxTab ? { firefoxTab: { onCloseInFirefox: handleCloseInFirefox } } : {})}
               findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
                 context: { previewFocus: true },
               })}
@@ -1216,6 +1256,15 @@ export function PreviewView({
             recentEntries={recentHistoryEntries}
             onRemoveRecent={(url) => removeUrlForThread(threadRef, url)}
             onOpenUrl={(next) => void handleOpenServerUrl(next)}
+            firefox={
+              firefox.listing
+                ? {
+                    listing: firefox.listing,
+                    onRefresh: firefox.refresh,
+                    onAttach: (firefoxTabId) => void handleAttachFirefoxTab(firefoxTabId),
+                  }
+                : undefined
+            }
           />
         ) : null}
         {snapshot && desktopOverlay ? (

@@ -27,8 +27,8 @@ import {
   setActivePreviewTab,
   type ThreadPreviewState,
 } from "../../previewStateStore";
+import { rightPanelHostRef } from "../../rightPanelHosts";
 import {
-  rightPanelHostRef,
   type RightPanelSurface,
   selectActiveRightPanelSurface,
   useRightPanelStore,

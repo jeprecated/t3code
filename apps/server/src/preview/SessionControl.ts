@@ -24,7 +24,7 @@ const settle = (work: Promise<unknown>) =>
 
 /** Reserves control immediately, but drains running work before the new owner can act. */
 export class SessionControl {
-  readonly agentId: string | null;
+  private agentOwner: string | null;
   private readonly onGenerationChange: () => void;
   private readonly around: <A>(run: () => Promise<A>, agent: boolean) => Promise<A>;
   private tail: Promise<unknown> = Promise.resolve();
@@ -44,9 +44,20 @@ export class SessionControl {
     /** Wraps each piece of work once its turn comes, so the page paints for it. */
     around: <A>(run: () => Promise<A>, agent: boolean) => Promise<A> = (run) => run(),
   ) {
-    this.agentId = agentId;
+    this.agentOwner = agentId;
     this.onGenerationChange = onGenerationChange;
     this.around = around;
+  }
+
+  get agentId() {
+    return this.agentOwner;
+  }
+
+  setAgentId(agentId: string | null) {
+    if (this.closed || this.agentOwner === agentId) return;
+    this.agentOwner = agentId;
+    this.epoch++;
+    this.onGenerationChange();
   }
 
   get controller() {

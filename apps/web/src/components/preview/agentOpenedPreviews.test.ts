@@ -20,7 +20,8 @@ import {
   setActivePreviewTab,
   type ThreadPreviewState,
 } from "../../previewStateStore";
-import { hostRightPanel, useRightPanelStore } from "../../rightPanelStore";
+import { hostRightPanel } from "../../rightPanelHosts";
+import { useRightPanelStore } from "../../rightPanelStore";
 import {
   applyDeviceSnapshot,
   dockFloatingPreviewInPanel,

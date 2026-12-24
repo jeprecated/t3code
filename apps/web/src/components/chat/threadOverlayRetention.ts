@@ -4,7 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { isThreadPoppedOut } from "../../threadPopoutStore";
+import { threadPopoutWindow } from "../../threadPopoutStore";
 
 /**
  * Chat overlays (dialogs, media previews) are opened for one thread and must not
@@ -43,7 +43,7 @@ export function retainThreadOverlaysForThread(threadKey: string | null): void {
   const shown = (candidate: string) => {
     if (candidate === threadKey) return true;
     const threadRef = parseScopedThreadKey(candidate);
-    return threadRef !== null && isThreadPoppedOut(threadRef);
+    return threadRef !== null && threadPopoutWindow(threadRef) !== undefined;
   };
   for (const retain of retainers) retain(shown);
 }

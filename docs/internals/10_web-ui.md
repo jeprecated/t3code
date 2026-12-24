@@ -90,24 +90,34 @@ drafts and pending sends, and there is nothing to keep in sync between windows. 
 shows a placeholder for a popped-out thread, so a thread has one editor, one terminal view and one
 panel.
 
-A pop-out shows one thread's whole workspace: header, thread details, terminal and right panel.
-`ChatView` has three cases. The main window's chat follows the route and takes app-wide actions. A
-pop-out's chat is pinned to its thread and draws the same workspace. A side chat leaves its panels
-to its parent. A pop-out's panel leaves out the tabs that hold another conversation; they stay
-stored for the thread's return. Code that opens such a tab checks `isThreadPoppedOut()` first and
-opens the conversation's own page instead, or the click shows nothing.
+A pop-out is either a single-thread window or a thread-group window with a sidebar locked to one or
+more owned groups (`GroupPopoutSidebar`; each group is owned by at most one pop-out window at a
+time). Either shows one active thread's workspace at a time: header, thread details, terminal and
+right panel. A thread with its own single-thread pop-out still takes
+precedence if selected inside a group pop-out, so a thread still mounts only one editor, terminal
+view and panel across all windows. `ChatView` has three cases. The main window's chat follows the
+route and takes app-wide actions. A pop-out's chat draws the same workspace in its window. A side
+chat leaves its panels to its parent.
+
+A pop-out's panel shows side chats, subagents and linked threads as tabs, the same as the main
+window, so a pop-out can draw two conversations. Such a thread still has one editor: while a
+pop-out's open tab shows it, `usePopoutPanelHost` makes every other place that would draw it show a
+placeholder. State kept per window (find, focus, quotes, overlays) finds the window of a tab
+through its host, so look a thread's window up with `threadPopoutWindow()`, not by its own pop-out.
 
 A link to a side chat that has its own window depends on where the click was, so
 `resolveThreadOpenRoute` takes that origin and never guesses it from focus. From a pop-out the
 side chat is the destination, and the pop-out's router raises its window. From the main window the
 link still opens the parent with the side chat's tab. A clicked quote is not a route question:
-only the thread's own window can show it, so `openAssistantCitation` gives the quote to that
-window from either origin and leaves the clicking window where it is.
+only the window that shows the thread, on its own or as its parent's tab, can show it, so
+`openAssistantCitation` gives the quote to that window from either origin and leaves the clicking
+window where it is.
 
 The app has one router, and its location is what the main window shows. A pop-out gets a router
-whose `navigate` asks for a place to be shown: in the window of the thread it names, or else in
-the main window, which comes to the front. Nothing a pop-out does on its own thread changes the
-route, so its quote links are kept in `threadPopoutStore`, not in the URL.
+whose `navigate` asks for a place to be shown: inside the group pop-out when the destination thread
+or draft belongs to any of its owned groups, in another pop-out when one owns the destination, or
+else in the main window, which comes to the front. Nothing a pop-out does changes the main route, so
+its quote links are kept in `threadPopoutStore`, not in the URL.
 
 It is desktop only. All of the app's code runs in the main page, and Chromium stops the frames,
 timers and resize observers of a page that is covered, minimized or in a background tab, which

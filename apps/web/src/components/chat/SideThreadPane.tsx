@@ -27,14 +27,11 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useClientSettings } from "../../hooks/useSettings";
 import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
-import type { SideChatParentPanel } from "../../lib/sideChatPane";
+import { useOwnerWindow } from "../../lib/ownerWindow";
+import { type SideChatParentPanel, usePopoutPanelHost } from "../../lib/sideChatPane";
 import { readLocalApi } from "../../localApi";
-import {
-  hostRightPanel,
-  rightPanelHostRef,
-  type ThreadSurface,
-  useRightPanelStore,
-} from "../../rightPanelStore";
+import { hostRightPanel, rightPanelHostRef } from "../../rightPanelHosts";
+import { type ThreadSurface, useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
 import { providersIgnoringCheckedAtAtom } from "../../state/server";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -47,7 +44,11 @@ import {
 } from "../../threadRoutes";
 import { useOpenThreadFamily, useThreadLoadFailure } from "../ThreadRouteView";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useThreadPopout } from "../../threadPopoutStore";
+import {
+  forgetThreadPopoutCitation,
+  isThreadPoppedOut,
+  useThreadPopout,
+} from "../../threadPopoutStore";
 import { textDirection } from "../../textDirection";
 import ChatView from "../ChatView";
 import { PoppedOutThreadState } from "../ThreadPopoutHost";
@@ -143,7 +144,11 @@ export default function SideThreadPane(props: {
   const gt = useGT();
   const m = useMessages();
   const threadRef = scopeThreadRef(parentRef.environmentId, threadId);
-  const poppedOut = useThreadPopout(threadRef) !== undefined;
+  const view = useOwnerWindow();
+  const popoutHost = usePopoutPanelHost(threadRef);
+  const poppedOut =
+    useThreadPopout(threadRef) !== undefined ||
+    (popoutHost !== null && scopedThreadKey(popoutHost) !== scopedThreadKey(parentRef));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the parent panel as host in the panel store, and closes this side chat's find with its pane
   useEffect(() => {
     // A popped-out thread is not shown here, so its panel actions stay its own.
@@ -154,10 +159,12 @@ export default function SideThreadPane(props: {
       unhost();
       // Crossing the sheet breakpoint remounts the pane in the same commit, which re-hosts it.
       queueMicrotask(() => {
-        if (rightPanelHostRef(ref) === ref) closeThreadFindIn(scopedThreadKey(ref));
+        if (rightPanelHostRef(ref) !== ref) return;
+        closeThreadFindIn(scopedThreadKey(ref), view);
+        if (!isThreadPoppedOut(ref)) forgetThreadPopoutCitation(ref);
       });
     };
-  }, [parentRef, poppedOut, threadId]);
+  }, [parentRef, poppedOut, threadId, view]);
   const shell = useQuietThreadShell(threadRef);
   const bootstrapComplete = isThreadRouteSnapshotAuthoritative(
     useEnvironmentShellStatus(parentRef.environmentId),

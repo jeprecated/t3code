@@ -23,11 +23,13 @@ import * as Result from "effect/Result";
 import { useEffect } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
+import { revealOrWakeOwningPopout, revealOrWakeThreadPopout } from "../threadPopoutActions";
 import {
+  isGroupPoppedOut,
   isThreadPoppedOut,
-  revealThreadPopout,
   showThreadPopoutCitation,
 } from "../threadPopoutStore";
+import { readThreadOwnerGroup } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
 import { randomUUID } from "./utils";
 
@@ -113,15 +115,22 @@ export function useSideChatParentId(ref: ScopedThreadRef | null): ThreadId | nul
 
 /**
  * Side chat quotes open on their parent thread, where the side chat is a tab. A parent in a
- * thread pop-out shows no such tab, so there the side chat's own page shows the quote.
+ * pop-out draws that tab in its own window, which reads no URL, so there the side chat's own page
+ * shows the quote.
  */
+function isParentOwnedByPopout(parentRef: ScopedThreadRef): boolean {
+  if (isThreadPoppedOut(parentRef)) return true;
+  const parentGroupId = readThreadOwnerGroup(parentRef)?.id;
+  return parentGroupId !== undefined && isGroupPoppedOut(parentGroupId);
+}
+
 export function assistantCitationRoute(
   citation: AssistantCitation,
   parentThreadId: ThreadId | null,
 ) {
   const tabOnParent =
     parentThreadId !== null &&
-    !isThreadPoppedOut(scopeThreadRef(citation.environmentId, parentThreadId));
+    !isParentOwnedByPopout(scopeThreadRef(citation.environmentId, parentThreadId));
   return {
     to: "/$environmentId/$threadId" as const,
     params: {
@@ -155,7 +164,15 @@ export function openAssistantCitation(
   parentThreadId: ThreadId | null,
 ) {
   const threadRef = scopeThreadRef(citation.environmentId, citation.threadId);
-  if (revealThreadPopout(threadRef)) {
+  const parentRef =
+    parentThreadId === null ? null : scopeThreadRef(citation.environmentId, parentThreadId);
+  const revealed =
+    revealOrWakeThreadPopout(threadRef) || revealOrWakeOwningPopout(parentRef ?? threadRef);
+  if (revealed) {
+    // A side chat without its own window is a tab in its parent's.
+    if (parentRef !== null && !isThreadPoppedOut(threadRef)) {
+      useRightPanelStore.getState().openThread(parentRef, citation.threadId);
+    }
     showThreadPopoutCitation(threadRef, { citation, activation: randomUUID() });
     return;
   }
@@ -185,7 +202,7 @@ export function revealSideChatCitation(
     return;
   }
   const parentRef = scopeThreadRef(citation.environmentId, parentThreadId);
-  if (isThreadPoppedOut(parentRef)) return;
+  if (isParentOwnedByPopout(parentRef)) return;
   useRightPanelStore.getState().openThread(parentRef, citation.threadId);
   if (routeThreadRef.threadId === parentThreadId) return;
   return router.navigate({
