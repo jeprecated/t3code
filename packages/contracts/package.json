@@ -9,6 +9,7 @@
   "exports": {
     "./acpRegistry": "./src/acpRegistry.ts",
     "./agentFeedback": "./src/agentFeedback.ts",
+    "./agentLeftovers": "./src/agentLeftovers.ts",
     "./agentSessions": "./src/agentSessions.ts",
     "./agentTools": "./src/agentTools.ts",
     "./applicationEvent": "./src/applicationEvent.ts",

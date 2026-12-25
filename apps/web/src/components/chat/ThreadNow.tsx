@@ -152,17 +152,21 @@ export function ThreadSyncStatus({
 export function ThreadNow({
   attention,
   work,
+  leftovers,
   goal,
 }: {
   /** Something that needs you elsewhere, such as a subagent's question. */
   readonly attention: ThreadNowItem | null;
   readonly work: ThreadNowItem | null;
+  /** Idle processes the agent left running. */
+  readonly leftovers: ThreadNowItem | null;
   readonly goal: ThreadNowItem | null;
 }): ReactNode {
   return (
     <>
       {attention ? <ThreadNowLine item={attention} announce /> : null}
       {work ? <ThreadNowLine item={work} /> : null}
+      {leftovers ? <ThreadNowLine item={leftovers} /> : null}
       {goal ? <ThreadNowLine item={goal} /> : null}
     </>
   );

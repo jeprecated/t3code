@@ -1,4 +1,9 @@
 import {
+  AgentLeftoverList,
+  AgentLeftoversResolveError,
+  AgentLeftoversResolveInput,
+} from "./agentLeftovers.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -635,6 +640,7 @@ export const WS_METHODS = {
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
+  agentLeftoversResolve: "agentLeftovers.resolve",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -817,6 +823,7 @@ export const WS_METHODS = {
   subscribePreviewEvents: "subscribePreviewEvents",
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
+  subscribeAgentLeftovers: "subscribeAgentLeftovers",
   subscribeDeviceState: "subscribeDeviceState",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
@@ -2310,6 +2317,18 @@ const WsSubscribeDiscoveredLocalServersRpc = Rpc.make(WS_METHODS.subscribeDiscov
   stream: true,
 });
 
+const WsAgentLeftoversResolveRpc = Rpc.make(WS_METHODS.agentLeftoversResolve, {
+  payload: AgentLeftoversResolveInput,
+  error: Schema.Union([AgentLeftoversResolveError, EnvironmentAuthorizationError]),
+});
+
+const WsSubscribeAgentLeftoversRpc = Rpc.make(WS_METHODS.subscribeAgentLeftovers, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: AgentLeftoverList,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsDeviceTestHostRpc = Rpc.make(WS_METHODS.deviceTestHost, {
   payload: SshDeviceHostConfig,
   success: DeviceHostSummary,
@@ -3041,6 +3060,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeHtmlPreviewThemeRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,
+  WsAgentLeftoversResolveRpc,
+  WsSubscribeAgentLeftoversRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,
   WsDeviceTestHostRpc,

@@ -109,6 +109,10 @@ Traps that have broken multiple adapters:
   session. A detached server the agent started, such as a dev server or a database, also ends with the
   provider process, and no provider reports it. Check for a listening one before any optional
   process replacement.
+- **Quiet is not left over.** A tracked background command that uses no CPU is often waiting on
+  purpose, on a lock or a remote build. Only a process no agent command runs any more counts as left
+  running (`AgentLeftovers`), and nothing sends HTTP to a port to find out what it serves: that breaks
+  some programs, so a connection from outside the process is the sign that it is in use.
 - **Terminal settlement.** Every terminal path (completion, Stop, provider error, process exit) must
   settle open tool calls, subagents, and pending requests.
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when

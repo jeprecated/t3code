@@ -62,6 +62,7 @@ import * as DocumentText from "../provider/DocumentText.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
+import * as AgentLeftovers from "../process/AgentLeftovers.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
@@ -617,6 +618,12 @@ export const layerWithOptions = (
           : portDiscovery.value
               .hasAgentServerForThreads(threadIds)
               .pipe(Effect.catchCause(() => Effect.succeed(false)));
+      const agentLeftovers = yield* Effect.serviceOption(AgentLeftovers.AgentLeftovers);
+      /** Something these threads' agents started that closing their session would end. */
+      const holdsAgentProcess = Effect.fnUntraced(function* (threadIds: ReadonlySet<ThreadId>) {
+        if (yield* hasListeningAgentServerFor(threadIds)) return true;
+        return Option.isSome(agentLeftovers) && (yield* agentLeftovers.value.isKept(threadIds));
+      });
       const installationGate = yield* ProviderInstallationGate.ProviderInstallationGate;
       // Read live: Codex per turn (its shared session outlives a toggle), Claude per query.
       // Unreadable settings keep it off.
@@ -2131,12 +2138,12 @@ export const layerWithOptions = (
             hasPendingRuntimeWork && probedRuntime.backgroundTasksEndWithProcess === true;
           // Closing a session stops its agent scope and descendant tracker, which would kill a
           // dev server the agent started while its thread is still active.
-          const hasListeningAgentServer = runtimeProcessBound
+          const holdsProcess = runtimeProcessBound
             ? false
-            : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
+            : yield* holdsAgentProcess(entry.attachedThreadIds);
           const hasPendingWork =
             hasPendingRuntimeWork ||
-            hasListeningAgentServer ||
+            holdsProcess ||
             // Releasing the session drops its background copies, while preparing and once ready.
             (yield* Ref.get(entry.preparingCompactions)) > 0 ||
             (yield* Ref.get(entry.readyCompactions)).size > 0 ||
@@ -2152,7 +2159,7 @@ export const layerWithOptions = (
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
-            const processBound = runtimeProcessBound || hasListeningAgentServer;
+            const processBound = runtimeProcessBound || holdsProcess;
             if (processBound || now - pinnedSinceMs < maxIdlePinMs) {
               const shouldContinuePin = yield* Ref.modify(sessions, (latest) => {
                 const latestEntry = latest.get(key);
@@ -2174,7 +2181,7 @@ export const layerWithOptions = (
               yield* Effect.logInfo("orchestration-v2.driver-session.idle-release-deferred", {
                 providerSessionId: input.providerSessionId,
                 pinnedForMs: now - pinnedSinceMs,
-                ...(hasListeningAgentServer ? { listeningAgentServer: true } : {}),
+                ...(holdsProcess ? { holdsAgentProcess: true } : {}),
               });
               return "retry";
             }
@@ -2828,7 +2835,7 @@ export const layerWithOptions = (
               if (
                 hasPendingWork ||
                 (input.archiveOnly !== true &&
-                  (yield* hasListeningAgentServerFor(new Set([input.threadId]))))
+                  (yield* holdsAgentProcess(new Set([input.threadId]))))
               ) {
                 return "retry" as const;
               }

@@ -272,6 +272,7 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
+import { useAgentLeftoversLine } from "./useAgentLeftoversLine";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -976,7 +977,15 @@ function ThreadDetailBody(
       },
     };
   })();
-  const statusLines = [userActionLine, lifecycleLine].filter((line) => line !== null);
+  const leftoversLine = useAgentLeftoversLine({
+    environmentId: props.environmentId,
+    threadId: props.selectedThread.id,
+    supported:
+      !props.draftMode && props.serverConfig?.environment.capabilities.agentLeftovers === true,
+  });
+  const statusLines = [userActionLine, leftoversLine, lifecycleLine].filter(
+    (line) => line !== null,
+  );
   const goalPresentation =
     props.selectedThread.goal !== null && contentPresentationKind === "ready"
       ? presentProviderGoal(
