@@ -16,6 +16,10 @@ import {
   deriveThreadListShelves,
   partitionThreadList,
 } from "@t3tools/client-runtime/state/thread-list";
+import {
+  threadGroupDestinations,
+  type ThreadGroupDestination,
+} from "@t3tools/client-runtime/state/thread-groups";
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   canSnooze,
@@ -138,12 +142,10 @@ import {
   lastSidebarJumpThread,
   resolveAdjacentThreadId,
   shouldNavigateAfterThreadPark,
-  threadGroupDestinations,
   threadShortcutContext,
   useSnoozeWakeClock,
   useThreadJumpHintsVisible,
   type SidebarSection,
-  type ThreadGroupDestination,
 } from "./Sidebar.logic";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { type SidebarRouteReveal, useActiveRowReveal } from "./sidebar/routeReveal";
