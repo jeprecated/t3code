@@ -124,6 +124,8 @@
     "./media-actions": "./src/mediaActions.ts",
     "./errors": "./src/errors/index.ts",
     "./rpc": "./src/rpc/index.ts",
+    "./state/thread-disk-usage": "./src/state/threadDiskUsage.ts",
+    "./state/agent-leftovers": "./src/state/agentLeftovers.ts",
     "./state/resume-thread": "./src/state/resumeThread.ts",
     "./operations": "./src/operations/index.ts",
     "./operations/projects": "./src/operations/projects.ts",

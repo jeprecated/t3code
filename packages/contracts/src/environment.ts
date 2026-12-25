@@ -169,6 +169,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadStop: Schema.optionalKey(Schema.Boolean),
   /** Absent on older servers and on Windows hosts, which cannot stop a discovered server. */
   localServerStop: Schema.optionalKey(Schema.Boolean),
+  /** Lists what agents left running. Absent on older servers and off Linux, which have no agent scopes. */
+  agentLeftovers: Schema.optionalKey(Schema.Boolean),
+  /** Measures what threads hold on disk. Absent on older servers and on Windows, which has no `du`. */
+  threadDiskUsage: Schema.optionalKey(Schema.Boolean),
   /** Honors `enablePreviewTunnel`; hide the switch where absent, since the tunnel stays on there. */
   previewTunnelSetting: Schema.optionalKey(Schema.Boolean),
   threadPullRequests: Schema.optionalKey(Schema.Boolean),

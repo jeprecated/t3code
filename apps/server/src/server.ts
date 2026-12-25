@@ -140,6 +140,9 @@ import * as DeviceHubProxy from "./device/DeviceHubProxy.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as PortholeBrowser from "./preview/PortholeBrowser.ts";
+import * as AgentLeftovers from "./process/AgentLeftovers.ts";
+import * as ThreadDiskUsage from "./diagnostics/ThreadDiskUsage.ts";
+import * as ThreadScratch from "./process/ThreadScratch.ts";
 import * as PreviewTunnel from "./preview/PreviewTunnel.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as PreviewAgentActivity from "./preview/PreviewAgentActivity.ts";
@@ -616,6 +619,14 @@ const layerPreview = Layer.empty.pipe(
   Layer.provideMerge(layerPortScanner),
 );
 
+const layerAgentLeftovers = AgentLeftovers.layer.pipe(Layer.provide(ProjectionStoreV2.layer));
+
+const layerThreadDiskUsage = ThreadDiskUsage.layer.pipe(
+  Layer.provide(ProjectionStoreV2.layer),
+  Layer.provide(ProcessRunner.layer),
+  Layer.provideMerge(ThreadScratch.layer),
+);
+
 const layerDevice = DeviceService.layer.pipe(
   Layer.provide(layerServerSettings),
   Layer.provide(ProcessRunner.layer),
@@ -809,6 +820,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   HostTimeZone.layer,
   layerThreadSettlementWorker,
   layerIdleCompactionWorker,
+  ThreadDiskUsage.layerWorker,
   StorageCleanup.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -906,7 +918,15 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(layerSourceControlProviderRegistry),
   Layer.provideMerge(layerGit),
   Layer.provideMerge(layerVcs),
-  Layer.provideMerge(Layer.mergeAll(layerTerminal, layerPreview, layerDevice)),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      layerTerminal,
+      layerPreview,
+      layerDevice,
+      layerAgentLeftovers,
+      layerThreadDiskUsage,
+    ),
+  ),
   Layer.provideMerge(HistoryReads.layer.pipe(Layer.provideMerge(layerPersistence))),
   Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
   Layer.provideMerge(ProviderRegistry.layer),
