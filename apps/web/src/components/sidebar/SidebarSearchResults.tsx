@@ -149,7 +149,9 @@ export function SidebarThreadSearchResults({
         return (
           <SidebarSearchResultRow
             key={threadKey}
-            isSettled={props.settledThreadKeys.has(threadKey)}
+            isSettled={
+              props.settledThreadKeys.has(threadKey) || thread.settledOverride === "settled"
+            }
             thread={thread}
             project={props.projectByKey.get(projectKey) ?? null}
             projectIconFallbacks={props.projectIconFallbacksByKey.get(projectKey)}

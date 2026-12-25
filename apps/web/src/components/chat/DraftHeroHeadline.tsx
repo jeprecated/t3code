@@ -20,6 +20,7 @@ import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { readNewThreadProject } from "~/lib/newThreadProject";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { textDirection } from "~/textDirection";
@@ -81,6 +82,7 @@ export function DraftHeroHeadline({
   activeProjectTitle,
 }: DraftHeroHeadlineProps) {
   const gt = useGT();
+  const ownerWindow = useOwnerWindow();
   const projects = useProjects();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { environments } = useEnvironments();
@@ -96,7 +98,12 @@ export function DraftHeroHeadline({
   const sendsToGroup =
     environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
       ?.serverConfig?.settings.threadGroupsEnabled === true;
-  const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
+  const openAddProject = () => {
+    if (ownerWindow !== window) {
+      void window.desktopBridge?.revealWindow();
+    }
+    openCommandPalette({ open: "add-project", draftId });
+  };
   const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -222,7 +229,9 @@ export function DraftHeroHeadline({
               onClick={() =>
                 void startScratch().then((started) => {
                   if (started) {
-                    document.querySelector<HTMLElement>("[data-draft-project-trigger]")?.focus();
+                    ownerWindow.document
+                      .querySelector<HTMLElement>("[data-draft-project-trigger]")
+                      ?.focus();
                   }
                 })
               }
@@ -319,6 +328,7 @@ function DraftHeroProjectPicker({
   const baseFilter = ComboboxPrimitive.useFilter();
   const combobox = useVirtualizedCombobox();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
+  const projectShortcut = shortcutLabelForCommand(keybindings, "composer.project");
 
   const projectPickerEntries = hasPopupContent
     ? buildSidebarProjectPickerEntries({
@@ -433,9 +443,24 @@ function DraftHeroProjectPicker({
         >
           <DraftProjectName value={triggerLabel} singleLine />
         </TooltipTrigger>
-        {resolvedProjectTitle && !isScratchDraft ? (
-          <TooltipPopup side="top" dir={textDirection(resolvedProjectTitle)}>
-            {resolvedProjectTitle}
+        {(resolvedProjectTitle && !isScratchDraft) || projectShortcut ? (
+          <TooltipPopup
+            side="top"
+            dir={
+              resolvedProjectTitle && !isScratchDraft && !projectShortcut
+                ? textDirection(resolvedProjectTitle)
+                : undefined
+            }
+          >
+            {projectShortcut
+              ? gt`${{
+                  // Isolate the title in its own direction so it neither flips nor reorders the shortcut.
+                  project:
+                    isScratchDraft || !resolvedProjectTitle
+                      ? gt`Choose a project`
+                      : `${textDirection(resolvedProjectTitle) === "rtl" ? "\u2067" : "\u2066"}${resolvedProjectTitle}\u2069`,
+                }} · ${{ shortcut: projectShortcut }}`
+              : resolvedProjectTitle}
           </TooltipPopup>
         ) : null}
       </Tooltip>

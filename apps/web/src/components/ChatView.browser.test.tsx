@@ -879,14 +879,13 @@ it("/fork from the command menu leaves a draft with an image alone, as sending /
   await expect.element(page.getByRole("img", { name: "shot.png" })).toBeVisible();
 });
 
-it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
+it("/side in a thread pop-out opens the side chat beside the thread in that window", async () => {
   const thread = threadWithHistory("side-popout", 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
-  const prompt = "/side what is this?";
-  useComposerDraftStore.getState().setPrompt(threadRef, prompt);
+  useComposerDraftStore.getState().setPrompt(threadRef, "/side what is this?");
 
   expect(await openThreadPopout(threadRef, () => import("./threadPopoutChat"))).toBe(true);
   const popout = threadPopoutWindow(threadRef)!.document;
@@ -897,14 +896,21 @@ it("/side in a thread pop-out starts nothing and keeps the draft", async () => {
   });
   send.click();
 
-  // The text once went to the thread as an ordinary message.
-  await vi.waitFor(() =>
-    expect(`${document.body.textContent}${popout.body.textContent}`).toContain(
-      "Side chat not started",
-    ),
+  const pane = await vi.waitFor(() => {
+    const element = popout.querySelector<HTMLElement>("[data-side-chat-pane]");
+    expect(element?.querySelector('[contenteditable="true"]')).toBeTruthy();
+    return element!;
+  });
+  expect(document.querySelector("[data-side-chat-pane]")).toBeNull();
+  const sideChatId = pane.dataset.sideChatPane;
+  expect(sideChatId).not.toBe(thread.id);
+  expect(dispatchedCommands()).toContainEqual(
+    expect.objectContaining({
+      type: "message.dispatch",
+      threadId: sideChatId,
+      text: "what is this?",
+    }),
   );
-  expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
-  expect(readComposerDraftPrompt(threadRef)).toBe(prompt);
 });
 
 it("returns focus to the pop-out composer when one of its menus closes", async () => {

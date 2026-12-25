@@ -268,7 +268,7 @@ import {
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
-import { droppedThreadContextRecord } from "./threadContextDrop.logic";
+import { droppedThreadContextRecord, type ThreadContextDropRef } from "./threadContextDrop.logic";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -4384,31 +4384,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return setContextInsertionHandler(composerDraftTarget, insertContextReferencesAtCaretStable);
   }, [composerDraftTarget, insertContextReferencesAtCaretStable, setContextInsertionHandler]);
 
-  // Capture drops before the editor; mention handlers own native propagation and moves.
-  const composerMentionDragHandlers = makeComposerMentionDragHandlers({
-    insertMentionAtEnd: (text) =>
-      insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }),
-    insertPullRequestAtEnd: (pullRequest) => {
-      const comment = buildPullRequestReferenceContext(pullRequest);
-      const inserted = insertComposerTextAtEndStable(
-        `${formatInlineContextReference(reviewCommentContextReference(comment))} `,
-        { ensureLeadingBoundary: true },
-      );
-      if (inserted) {
-        addComposerDraftReviewComment(composerDraftTarget, comment, { appendReference: false });
-      }
-      return inserted;
-    },
-    setDragActive: setIsDragOverComposer,
-    onInsertRejected: () => {
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to add to chat`,
-        description: gt`The composer is busy; try again once it is ready.`,
-      });
-    },
-  });
-
   const attachDroppedThreadFile = useEffectEvent(
     async (file: File) => (await stageComposerAttachments([file])).staged > 0,
   );
@@ -4474,7 +4449,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   );
 
-  useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, (refs, isActive) => {
+  const handleDroppedThreadContexts = (
+    refs: ReadonlyArray<ThreadContextDropRef>,
+    isActive: () => boolean,
+  ) => {
     if (speechInput.freezesEditor) return;
     const records = refs.flatMap((ref) => {
       // The agent reads a linked machine's thread itself, like the `@` picker's; any other
@@ -4522,13 +4500,57 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     } else {
       addComposerDraftThreadContexts(composerDraftTarget, records);
     }
+  };
+
+  const insertDroppedThreadContextsStable = useStableCallback(
+    (refs: ReadonlyArray<ThreadContextDropRef>) => handleDroppedThreadContexts(refs, () => true),
+  );
+
+  // Capture drops before the editor; mention handlers own native propagation and moves.
+  const composerMentionDragHandlers = makeComposerMentionDragHandlers({
+    insertMentionAtEnd: (text) =>
+      insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }),
+    insertPullRequestAtEnd: (pullRequest) => {
+      const comment = buildPullRequestReferenceContext(pullRequest);
+      const inserted = insertComposerTextAtEndStable(
+        `${formatInlineContextReference(reviewCommentContextReference(comment))} `,
+        { ensureLeadingBoundary: true },
+      );
+      if (inserted) {
+        addComposerDraftReviewComment(composerDraftTarget, comment, { appendReference: false });
+      }
+      return inserted;
+    },
+    insertThreadContexts: insertDroppedThreadContextsStable,
+    setDragActive: setIsDragOverComposer,
+    onInsertRejected: () => {
+      toastManager.add({
+        type: "error",
+        title: gt`Unable to add to chat`,
+        description: gt`The composer is busy; try again once it is ready.`,
+      });
+    },
   });
+
+  useThreadContextDrop(
+    composerFormRef,
+    environmentId,
+    attachmentTargetKey,
+    handleDroppedThreadContexts,
+  );
 
   const onComposerMentionDragLeaveCapture = (event: React.DragEvent<HTMLFormElement>) => {
     if (!dataTransferHasComposerMention(event.dataTransfer.types)) return;
     event.stopPropagation();
     const nextTarget = event.relatedTarget;
-    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+    if (
+      nextTarget !== null &&
+      typeof nextTarget === "object" &&
+      "nodeType" in nextTarget &&
+      event.currentTarget.contains(nextTarget as Node)
+    ) {
+      return;
+    }
     setIsDragOverComposer(false);
   };
 
@@ -4539,9 +4561,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const onWindowDragEnd = () => {
       setIsDragOverComposer(false);
     };
-    window.addEventListener("dragend", onWindowDragEnd);
-    return () => window.removeEventListener("dragend", onWindowDragEnd);
-  }, [isDragOverComposer]);
+    view.addEventListener("dragend", onWindowDragEnd);
+    return () => view.removeEventListener("dragend", onWindowDragEnd);
+  }, [isDragOverComposer, view]);
   const handleInterruptPrimaryAction = () => {
     void onInterrupt();
   };

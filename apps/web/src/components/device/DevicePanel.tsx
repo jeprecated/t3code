@@ -7,8 +7,8 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useState } from "react";
 
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
+import { rightPanelHostRef } from "~/rightPanelHosts";
 import {
-  rightPanelHostRef,
   selectThreadRightPanelState,
   startPanelOpen,
   useRightPanelStore,

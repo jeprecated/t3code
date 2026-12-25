@@ -1,5 +1,7 @@
 import { flushSync } from "react-dom";
 
+import { useThreadPopoutStore } from "../../threadPopoutStore";
+
 export const DRAFT_HERO_TRANSITION_ANIMATION_ID = "t3-draft-hero-transition";
 export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
 export const MOBILE_COMPOSER_VIEW_TRANSITION_NAME = "t3-mobile-composer";
@@ -18,14 +20,26 @@ type ComposerViewTransitionDocument = Document & {
 
 export async function waitForDraftHeroTransition(): Promise<void> {
   const mobileComposerTransition = activeMobileComposerTransition;
-  if (typeof document === "undefined" || typeof document.getAnimations !== "function") {
+  const documents = new Set<Document>();
+  if (typeof document !== "undefined") documents.add(document);
+  for (const popout of useThreadPopoutStore.getState().popouts) {
+    if (!popout.window.closed && popout.window.document) {
+      documents.add(popout.window.document);
+    }
+  }
+  const activeTransitions: Animation[] = [];
+  for (const doc of documents) {
+    if (typeof doc.getAnimations !== "function") continue;
+    for (const animation of doc.getAnimations()) {
+      if (animation.id === DRAFT_HERO_TRANSITION_ANIMATION_ID) {
+        activeTransitions.push(animation);
+      }
+    }
+  }
+  if (activeTransitions.length === 0) {
     await mobileComposerTransition;
     return;
   }
-
-  const activeTransitions = document
-    .getAnimations()
-    .filter((animation) => animation.id === DRAFT_HERO_TRANSITION_ANIMATION_ID);
 
   await Promise.all([
     mobileComposerTransition,

@@ -13,11 +13,8 @@ import {
 } from "~/browser/openFileInPreview";
 import * as previewRuntime from "~/browser/previewRuntime";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
-import {
-  hostRightPanel,
-  selectActiveRightPanelSurface,
-  useRightPanelStore,
-} from "~/rightPanelStore";
+import { hostRightPanel } from "~/rightPanelHosts";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 import {
   applyPreviewServerSnapshot,
   readThreadPreviewState,

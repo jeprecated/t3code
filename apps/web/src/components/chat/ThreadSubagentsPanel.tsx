@@ -50,6 +50,7 @@ import { createContext, Fragment, use, useState, type ReactNode } from "react";
 
 import { RelativeTime } from "~/components/RelativeTime";
 import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
@@ -154,7 +155,11 @@ function formatCompactPreview(raw: string | null | undefined): string | null {
   return subagentCardDetail(cleaned.length > 0 ? cleaned : raw);
 }
 
-function focusOpenedPanelThread(parentRef: ScopedThreadRef, childThreadId: ThreadId) {
+function focusOpenedPanelThread(
+  parentRef: ScopedThreadRef,
+  childThreadId: ThreadId,
+  doc: Document,
+) {
   const kind = sideThreadKindOf(
     readThreadShell(scopeThreadRef(parentRef.environmentId, childThreadId))?.source ?? null,
   );
@@ -165,6 +170,7 @@ function focusOpenedPanelThread(parentRef: ScopedThreadRef, childThreadId: Threa
           selector: `[data-side-chat-pane="${CSS.escape(childThreadId)}"] [data-workspace-area="composer"] [contenteditable="true"]`,
         }
       : { area: "panel" },
+    doc,
   );
 }
 
@@ -864,6 +870,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const hiddenKeys = useHiddenThreadKeys();
   const allProjects = useProjects();
   const reopenedRemoteTasks = useReopenedRemoteTasks(threadRef);
+  const ownerWindow = useOwnerWindow();
   const openSurfaces = useRightPanelStore(
     (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
   );
@@ -1017,7 +1024,8 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
                   params: buildThreadRouteParams(ref),
                 }),
             });
-            if (target === "panel") focusOpenedPanelThread(threadRef, targetThreadId);
+            if (target === "panel")
+              focusOpenedPanelThread(threadRef, targetThreadId, ownerWindow.document);
           },
           openInMain,
           stopTarget: (stopKey, target) => void stopTarget(stopKey, target),

@@ -13,6 +13,7 @@ import {
   type CommandPaletteActionItem,
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { toggleThemeEditorForTheme } from "./settings/themeEditorStore";
 import {
   STANDARD_THEME_CARDS,
@@ -156,6 +157,7 @@ export function useCommandPaletteThemeItems() {
     ],
   };
 
+  const ownerWindow = useOwnerWindow();
   const themeEditorItem: CommandPaletteActionItem = {
     kind: "action",
     value: "action:theme-editor",
@@ -169,6 +171,9 @@ export function useCommandPaletteThemeItems() {
         themeHalves,
         initialAppearance: resolvedTheme,
       });
+      if (ownerWindow !== window) {
+        void window.desktopBridge?.revealWindow();
+      }
     },
   };
 

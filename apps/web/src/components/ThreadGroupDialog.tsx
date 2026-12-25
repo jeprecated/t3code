@@ -24,6 +24,7 @@ import { readEnvironmentThreadGroupsEnabled, readThreadShells } from "../state/e
 import { environmentThreadShells, threadEnvironment, threadFamilies } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { textDirection } from "../textDirection";
+import { returnGroupFromPopout } from "../threadPopoutActions";
 import { Button } from "./ui/button";
 import { DialogWindow } from "./DialogWindow";
 import {
@@ -255,6 +256,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
     releaseCreated?.();
     release();
     if (failed.length === 0) {
+      if (request.kind === "dissolve") returnGroupFromPopout(request.group.id);
       close();
       return;
     }

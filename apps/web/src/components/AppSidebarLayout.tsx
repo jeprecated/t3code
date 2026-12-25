@@ -67,6 +67,7 @@ import {
 } from "./ui/sidebar";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
+import { useThreadPopoutStore } from "../threadPopoutStore";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -156,28 +157,39 @@ function readRoutePanelsOpen(router: AnyRouter) {
 }
 
 function registerNavigationHistoryCommands(router: AnyRouter): () => void {
-  return registerCommands(
-    {
-      "navigation.back": (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        window.history.back();
+  const disposers = [
+    registerCommands(
+      {
+        "navigation.back": (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          window.history.back();
+        },
+        "navigation.forward": (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          window.history.forward();
+        },
       },
-      "navigation.forward": (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        window.history.forward();
+      {
+        capture: true,
+        when: (event) => !isKeybindingCaptureTarget(event),
+        context: () => ({
+          ...readRoutePanelsOpen(router),
+          usagePageOpen: readUsagePageOpen(router),
+        }),
       },
-    },
-    {
-      capture: true,
-      when: (event) => !isKeybindingCaptureTarget(event),
-      context: () => ({
-        ...readRoutePanelsOpen(router),
-        usagePageOpen: readUsagePageOpen(router),
-      }),
-    },
-  );
+    ),
+    registerMenuAction("navigation.back", () => {
+      if (useThreadPopoutStore.getState().workingKey === null) window.history.back();
+    }),
+    registerMenuAction("navigation.forward", () => {
+      if (useThreadPopoutStore.getState().workingKey === null) window.history.forward();
+    }),
+  ];
+  return () => {
+    for (const dispose of disposers) dispose();
+  };
 }
 
 // Capture phase, so F6 also leaves widgets that swallow keys, such as the terminal.
@@ -199,8 +211,16 @@ function registerWorkspaceFocusCommands(router: AnyRouter): () => void {
       },
     ),
     // A focused desktop browser forwards the keys; its renderer focus is stale.
-    registerMenuAction("workspace.focusNext", () => moveWorkspaceFocus(1, "panel")),
-    registerMenuAction("workspace.focusPrevious", () => moveWorkspaceFocus(-1, "panel")),
+    registerMenuAction("workspace.focusNext", () => {
+      const { popouts, workingKey } = useThreadPopoutStore.getState();
+      const doc = popouts.find((p) => p.key === workingKey)?.window.document ?? document;
+      moveWorkspaceFocus(1, "panel", doc);
+    }),
+    registerMenuAction("workspace.focusPrevious", () => {
+      const { popouts, workingKey } = useThreadPopoutStore.getState();
+      const doc = popouts.find((p) => p.key === workingKey)?.window.document ?? document;
+      moveWorkspaceFocus(-1, "panel", doc);
+    }),
   ];
   return () => {
     for (const dispose of disposers) dispose();
@@ -376,7 +396,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
 
     window.addEventListener("keydown", onKeyDown, true);
     const unsubscribe = window.desktopBridge?.onMenuAction((action) => {
-      if (action === "sidebar.toggle") toggleSidebar();
+      if (action === "sidebar.toggle" && useThreadPopoutStore.getState().workingKey === null) {
+        toggleSidebar();
+      }
     });
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
