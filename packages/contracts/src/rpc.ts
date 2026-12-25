@@ -3,6 +3,7 @@ import {
   AgentLeftoversResolveError,
   AgentLeftoversResolveInput,
 } from "./agentLeftovers.ts";
+import { LargeThreadDiskUsage, ThreadDiskUsageSnapshot } from "./threadDiskUsage.ts";
 import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
@@ -824,6 +825,8 @@ export const WS_METHODS = {
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeAgentLeftovers: "subscribeAgentLeftovers",
+  subscribeThreadDiskUsage: "subscribeThreadDiskUsage",
+  subscribeLargeThreadDiskUsage: "subscribeLargeThreadDiskUsage",
   subscribeDeviceState: "subscribeDeviceState",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
@@ -2329,6 +2332,20 @@ const WsSubscribeAgentLeftoversRpc = Rpc.make(WS_METHODS.subscribeAgentLeftovers
   stream: true,
 });
 
+const WsSubscribeThreadDiskUsageRpc = Rpc.make(WS_METHODS.subscribeThreadDiskUsage, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: ThreadDiskUsageSnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsSubscribeLargeThreadDiskUsageRpc = Rpc.make(WS_METHODS.subscribeLargeThreadDiskUsage, {
+  payload: Schema.Struct({}),
+  success: LargeThreadDiskUsage,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsDeviceTestHostRpc = Rpc.make(WS_METHODS.deviceTestHost, {
   payload: SshDeviceHostConfig,
   success: DeviceHostSummary,
@@ -3062,6 +3079,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDiscoveredLocalServersRpc,
   WsAgentLeftoversResolveRpc,
   WsSubscribeAgentLeftoversRpc,
+  WsSubscribeThreadDiskUsageRpc,
+  WsSubscribeLargeThreadDiskUsageRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,
   WsDeviceTestHostRpc,

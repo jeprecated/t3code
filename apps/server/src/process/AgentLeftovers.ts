@@ -17,6 +17,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { readOwnerThread } from "../orchestration-v2/ownerThread.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import * as ProcessLauncher from "./ProcessLauncher.ts";
@@ -173,19 +174,7 @@ export const make = Effect.gen(function* () {
 
   const readOwner = Effect.fnUntraced(function* (threadId: ThreadId) {
     const own = yield* projections.getThreadShell(threadId);
-    let owner = own;
-    const seen = new Set<ThreadId>();
-    while (
-      owner !== null &&
-      owner.lineage.relationshipToParent === "subagent" &&
-      owner.lineage.parentThreadId !== null &&
-      !seen.has(owner.id)
-    ) {
-      seen.add(owner.id);
-      const parent = yield* projections.getThreadShell(owner.lineage.parentThreadId);
-      if (parent === null) break;
-      owner = parent;
-    }
+    const owner = yield* readOwnerThread(projections, threadId);
     return {
       ownerThreadId: owner?.id ?? threadId,
       done:

@@ -107,6 +107,15 @@ export function createPreviewEnvironmentAtoms<R, E>(
       tag: WS_METHODS.subscribeAgentLeftovers,
       idleTtlMs: 0,
     }),
+    threadDiskUsage: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:preview:thread-disk-usage",
+      tag: WS_METHODS.subscribeThreadDiskUsage,
+      idleTtlMs: 0,
+    }),
+    largeThreadDiskUsage: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:preview:large-thread-disk-usage",
+      tag: WS_METHODS.subscribeLargeThreadDiskUsage,
+    }),
     resolveAgentLeftovers: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:resolve-agent-leftovers",
       tag: WS_METHODS.agentLeftoversResolve,

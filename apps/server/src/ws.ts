@@ -297,6 +297,7 @@ import { parseBase64DataUrl } from "./imageMime.ts";
 import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/AttachmentUpload.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as AgentLeftovers from "./process/AgentLeftovers.ts";
+import * as ThreadDiskUsage from "./diagnostics/ThreadDiskUsage.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -3506,6 +3507,7 @@ const layerWsRpc = (
         const previewManager = yield* PreviewManager.PreviewManager;
         const portDiscovery = yield* PortScanner.PortDiscovery;
         const agentLeftovers = yield* AgentLeftovers.AgentLeftovers;
+        const threadDiskUsage = yield* ThreadDiskUsage.ThreadDiskUsage;
         const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
         const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
         const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
@@ -5089,6 +5091,10 @@ const layerWsRpc = (
           [WS_METHODS.agentLeftoversResolve]: (input) => agentLeftovers.resolve(input),
           [WS_METHODS.subscribeAgentLeftovers]: (input) =>
             agentLeftovers.changes(input.threadId).pipe(Stream.map((leftovers) => ({ leftovers }))),
+          [WS_METHODS.subscribeThreadDiskUsage]: (input) =>
+            threadDiskUsage.changes(input.threadId).pipe(Stream.map((usage) => ({ usage }))),
+          [WS_METHODS.subscribeLargeThreadDiskUsage]: () =>
+            threadDiskUsage.large.pipe(Stream.map((threads) => ({ threads }))),
           [WS_METHODS.subscribeDiscoveredLocalServers]: (input) =>
             Stream.callback<DiscoveredLocalServerList>((queue) =>
               Effect.gen(function* () {

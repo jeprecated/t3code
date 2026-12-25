@@ -289,7 +289,7 @@ export const make = Effect.gen(function* () {
       serverResolvedCommandContext: true,
       threadStop: true,
       threadWorkspaceMoves: true,
-      ...(hostPlatform === "win32" ? {} : { localServerStop: true }),
+      ...(hostPlatform === "win32" ? {} : { localServerStop: true, threadDiskUsage: true }),
       ...(hostPlatform === "linux" ? { agentLeftovers: true } : {}),
       previewTunnelSetting: true,
       environmentIcon: true,

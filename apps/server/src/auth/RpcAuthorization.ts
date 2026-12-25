@@ -263,6 +263,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeDiscoveredLocalServers]: AuthOrchestrationReadScope,
   [WS_METHODS.agentLeftoversResolve]: AuthTerminalOperateScope,
   [WS_METHODS.subscribeAgentLeftovers]: AuthOrchestrationReadScope,
+  [WS_METHODS.subscribeThreadDiskUsage]: AuthOrchestrationReadScope,
+  [WS_METHODS.subscribeLargeThreadDiskUsage]: AuthOrchestrationReadScope,
   [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
   [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
   [WS_METHODS.deviceEasAccount]: AuthSettingsWriteScope,
