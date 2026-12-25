@@ -9,6 +9,7 @@
   "exports": {
     "./acpRegistry": "./src/acpRegistry.ts",
     "./agentFeedback": "./src/agentFeedback.ts",
+    "./agentLeftovers": "./src/agentLeftovers.ts",
     "./agentSessions": "./src/agentSessions.ts",
     "./agentTools": "./src/agentTools.ts",
     "./applicationEvent": "./src/applicationEvent.ts",
@@ -82,6 +83,7 @@
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./terminal": "./src/terminal.ts",
     "./threadMetadataMcp": "./src/threadMetadataMcp.ts",
+    "./threadDiskUsage": "./src/threadDiskUsage.ts",
     "./threadPullRequest": "./src/threadPullRequest.ts",
     "./threadSearch": "./src/threadSearch.ts",
     "./threadTitle": "./src/threadTitle.ts",

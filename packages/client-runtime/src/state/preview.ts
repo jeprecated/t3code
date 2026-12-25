@@ -56,6 +56,11 @@ export function createPreviewEnvironmentAtoms<R, E>(
       idleTtlMs: 0,
       staleTimeMs: 5 * 60_000,
     }),
+    externalTabs: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:preview:external-tabs",
+      tag: WS_METHODS.previewListExternalTabs,
+      staleTimeMs: 5_000,
+    }),
     events: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:preview:events",
       tag: WS_METHODS.subscribePreviewEvents,
@@ -101,6 +106,24 @@ export function createPreviewEnvironmentAtoms<R, E>(
       label: "environment-data:preview:report-profiles",
       tag: WS_METHODS.previewReportProfiles,
       concurrency: { mode: "latest", key: ({ environmentId }) => environmentId },
+    }),
+    agentLeftovers: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:preview:agent-leftovers",
+      tag: WS_METHODS.subscribeAgentLeftovers,
+      idleTtlMs: 0,
+    }),
+    threadDiskUsage: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:preview:thread-disk-usage",
+      tag: WS_METHODS.subscribeThreadDiskUsage,
+      idleTtlMs: 0,
+    }),
+    largeThreadDiskUsage: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:preview:large-thread-disk-usage",
+      tag: WS_METHODS.subscribeLargeThreadDiskUsage,
+    }),
+    resolveAgentLeftovers: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:resolve-agent-leftovers",
+      tag: WS_METHODS.agentLeftoversResolve,
     }),
     stopLocalServer: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:stop-local-server",

@@ -20,8 +20,8 @@ import {
   setActivePreviewTab,
   updatePreviewServerSnapshot,
 } from "~/previewStateStore";
+import { rightPanelHostRef } from "~/rightPanelHosts";
 import {
-  rightPanelHostRef,
   selectSelectedRightPanelSurface,
   startPanelOpen,
   useRightPanelStore,

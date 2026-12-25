@@ -1,6 +1,7 @@
 import {
   type PreviewCloseInput,
   type PreviewEvent,
+  type PreviewExternalBrowser,
   type PreviewError,
   type PreviewListInput,
   type PreviewListResult,
@@ -33,8 +34,10 @@ export class PreviewManager extends Context.Service<
   PreviewManager,
   {
     readonly open: (
-      input: PreviewOpenInput & {
+      input: Omit<PreviewOpenInput, "external"> & {
         readonly automationOwner?: string;
+        /** An attached tab in the user's own browser, which the server streams headless. */
+        readonly external?: PreviewExternalBrowser;
         readonly openerTabId?: string;
         /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
         readonly beforePublish?: (snapshot: PreviewSessionSnapshot) => void;
@@ -63,7 +66,10 @@ export class PreviewManager extends Context.Service<
     readonly close: (input: PreviewCloseInput) => Effect.Effect<void, PreviewError>;
     /** Runs before closed events publish, while clients still own their page surfaces. */
     readonly registerBeforeClose: (
-      handler: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>,
+      handler: (
+        snapshots: ReadonlyArray<PreviewSessionSnapshot>,
+        options: { readonly closeExternal: boolean },
+      ) => Effect.Effect<void, PreviewError>,
     ) => Effect.Effect<void, never, Scope.Scope>;
     readonly list: (input: PreviewListInput) => Effect.Effect<PreviewListResult>;
     readonly events: Stream.Stream<PreviewEvent>;
@@ -127,9 +133,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
   const eventsPubSub = yield* PubSub.unbounded<PreviewEvent>();
   const events: Stream.Stream<PreviewEvent> = Stream.fromPubSub(eventsPubSub);
-  const beforeClose = new Set<
-    (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>
-  >();
+  const beforeClose = new Set<Parameters<PreviewManager["Service"]["registerBeforeClose"]>[0]>();
   const registerBeforeClose: PreviewManager["Service"]["registerBeforeClose"] = (handler) =>
     Effect.acquireRelease(
       Effect.sync(() => beforeClose.add(handler)),
@@ -175,7 +179,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
 
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
-      const runtime = input.runtime;
+      const runtime = input.external ? "server" : input.runtime;
       // Persisted client surfaces must not bind to a different tab after a server restart.
       const tabId = `${newPreviewTabId()}${runtime === "server" ? `_${serverEpoch}` : ""}`;
       const updatedAt = yield* currentIsoTimestamp;
@@ -195,6 +199,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         ...(runtime === "server" && input.automationOwner !== undefined
           ? { automationOwner: input.automationOwner }
           : {}),
+        ...(input.external ? { external: input.external, headless: true } : {}),
         ...(input.reveal === undefined ? {} : { reveal: input.reveal }),
         ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
         updatedAt,
@@ -398,7 +403,11 @@ export const make = Effect.gen(function* PreviewManagerMake() {
             (entry): entry is PreviewSessionSnapshot => entry !== undefined,
           )
         : sessionsForThread(current, input.threadId);
-      yield* Effect.forEach([...beforeClose], (handler) => handler(targets), { discard: true });
+      yield* Effect.forEach(
+        [...beforeClose],
+        (handler) => handler(targets, { closeExternal: input.closeExternal === true }),
+        { discard: true },
+      );
       const createdAt = yield* currentIsoTimestamp;
       yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
         const eventsToEmit: PreviewEvent[] = [];

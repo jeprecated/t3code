@@ -273,6 +273,7 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
+import { useAgentLeftoversLine } from "./useAgentLeftoversLine";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -913,7 +914,13 @@ function ThreadDetailBody(
         key === "user-action"
           ? work.title
           : `${work.title}: ${compactBackgroundWorkLabels(work.items, messages)
-              .map((item) => item.label)
+              .map((compact) => {
+                // Grouped pull request watches come back as a new row without a command.
+                const item = work.items.find((candidate) => candidate === compact);
+                return item?.command === undefined
+                  ? compact.label
+                  : `${compact.label} (${item.command})`;
+              })
               .join(", ")}`,
       onOpen: () => {
         Keyboard.dismiss();
@@ -977,7 +984,15 @@ function ThreadDetailBody(
       },
     };
   })();
-  const statusLines = [userActionLine, lifecycleLine].filter((line) => line !== null);
+  const leftoversLine = useAgentLeftoversLine({
+    environmentId: props.environmentId,
+    threadId: props.selectedThread.id,
+    supported:
+      !props.draftMode && props.serverConfig?.environment.capabilities.agentLeftovers === true,
+  });
+  const statusLines = [userActionLine, leftoversLine, lifecycleLine].filter(
+    (line) => line !== null,
+  );
   const goalPresentation =
     props.selectedThread.goal !== null && contentPresentationKind === "ready"
       ? presentProviderGoal(

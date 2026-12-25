@@ -41,6 +41,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -62,6 +63,7 @@ import * as DocumentText from "../provider/DocumentText.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
+import * as AgentLeftovers from "../process/AgentLeftovers.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
@@ -80,6 +82,8 @@ import {
 import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
+import * as ServerConfig from "../config.ts";
+import * as JjShim from "../vcs/JjShim.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -550,6 +554,7 @@ export const layerWithOptions = (
   | IdAllocator.IdAllocatorV2
   | McpProviderSessions.McpProviderSessions
   | McpSessionRegistry.McpSessionRegistry
+  | Path.Path
   | ProjectionStore.ProjectionStoreV2
   | ProviderEventIngestor.ProviderEventIngestorV2
   | ProviderAdapterRegistry.ProviderAdapterRegistryV2
@@ -597,6 +602,8 @@ export const layerWithOptions = (
         }
         return agentTools(expanded.servers, tools.disabledSkills, tools.disabledAgentMcpServers);
       });
+      const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+      const path = yield* Path.Path;
       const eventSink = yield* EventSink.EventSinkV2;
       const commandOutput = yield* CommandOutputHub.CommandOutputHub;
       const promptSuggestionStore = yield* SubscriptionRef.make<
@@ -617,6 +624,12 @@ export const layerWithOptions = (
           : portDiscovery.value
               .hasAgentServerForThreads(threadIds)
               .pipe(Effect.catchCause(() => Effect.succeed(false)));
+      const agentLeftovers = yield* Effect.serviceOption(AgentLeftovers.AgentLeftovers);
+      /** Something these threads' agents started that closing their session would end. */
+      const holdsAgentProcess = Effect.fnUntraced(function* (threadIds: ReadonlySet<ThreadId>) {
+        if (yield* hasListeningAgentServerFor(threadIds)) return true;
+        return Option.isSome(agentLeftovers) && (yield* agentLeftovers.value.isKept(threadIds));
+      });
       const installationGate = yield* ProviderInstallationGate.ProviderInstallationGate;
       // Read live: Codex per turn (its shared session outlives a toggle), Claude per query.
       // Unreadable settings keep it off.
@@ -648,6 +661,35 @@ export const layerWithOptions = (
           ).flatMap(([name, config]) => (config.transport ? [name] : [])),
         ),
       });
+      /**
+       * The jj shim directory for a session working in `cwd`, when that is a
+       * jj workspace and `jujutsuCommand` is not plain `jj`. Best effort: the
+       * agent then just meets the system jj.
+       */
+      const jjShimDirectory = Effect.fn("ProviderSessionManagerV2.jjShimDirectory")(
+        function* (cwd: string | null) {
+          if (cwd === null || Option.isNone(serverSettings) || Option.isNone(serverConfig))
+            return undefined;
+          if ((yield* HostProcess.Platform) === "win32") return undefined;
+          const { jujutsuCommand } = yield* serverSettings.value.getSettings;
+          if (!JjShim.needsJjShim(jujutsuCommand)) return undefined;
+          if (!(yield* fileSystem.exists(path.join(cwd, ".jj")))) return undefined;
+          return (
+            (yield* JjShim.ensureJjShim(serverConfig.value.stateDir, jujutsuCommand)) ?? undefined
+          );
+        },
+        (effect, cwd) =>
+          effect.pipe(
+            Effect.provideService(Path.Path, path),
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.catch((cause) =>
+              Effect.logWarning("orchestration-v2.driver-session.jj-shim-failed", {
+                cwd,
+                cause,
+              }).pipe(Effect.as(undefined)),
+            ),
+          ),
+      );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -2131,12 +2173,12 @@ export const layerWithOptions = (
             hasPendingRuntimeWork && probedRuntime.backgroundTasksEndWithProcess === true;
           // Closing a session stops its agent scope and descendant tracker, which would kill a
           // dev server the agent started while its thread is still active.
-          const hasListeningAgentServer = runtimeProcessBound
+          const holdsProcess = runtimeProcessBound
             ? false
-            : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
+            : yield* holdsAgentProcess(entry.attachedThreadIds);
           const hasPendingWork =
             hasPendingRuntimeWork ||
-            hasListeningAgentServer ||
+            holdsProcess ||
             // Releasing the session drops its background copies, while preparing and once ready.
             (yield* Ref.get(entry.preparingCompactions)) > 0 ||
             (yield* Ref.get(entry.readyCompactions)).size > 0 ||
@@ -2152,7 +2194,7 @@ export const layerWithOptions = (
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
-            const processBound = runtimeProcessBound || hasListeningAgentServer;
+            const processBound = runtimeProcessBound || holdsProcess;
             if (processBound || now - pinnedSinceMs < maxIdlePinMs) {
               const shouldContinuePin = yield* Ref.modify(sessions, (latest) => {
                 const latestEntry = latest.get(key);
@@ -2174,7 +2216,7 @@ export const layerWithOptions = (
               yield* Effect.logInfo("orchestration-v2.driver-session.idle-release-deferred", {
                 providerSessionId: input.providerSessionId,
                 pinnedForMs: now - pinnedSinceMs,
-                ...(hasListeningAgentServer ? { listeningAgentServer: true } : {}),
+                ...(holdsProcess ? { holdsAgentProcess: true } : {}),
               });
               return "retry";
             }
@@ -2828,7 +2870,7 @@ export const layerWithOptions = (
               if (
                 hasPendingWork ||
                 (input.archiveOnly !== true &&
-                  (yield* hasListeningAgentServerFor(new Set([input.threadId]))))
+                  (yield* holdsAgentProcess(new Set([input.threadId]))))
               ) {
                 return "retry" as const;
               }
@@ -4124,6 +4166,10 @@ export const layerWithOptions = (
                   Effect.forkIn(sessionScope),
                 );
               }
+              yield* agentScope.setPathPrefix(
+                input.threadId,
+                yield* jjShimDirectory(input.runtimePolicy.cwd),
+              );
               const runtime = yield* installationGate
                 .execute(
                   input.modelSelection.instanceId,

@@ -385,7 +385,17 @@ export const make = Effect.gen(function* () {
       let firstFailure: Cause.Cause<never> | undefined = Exit.isFailure(closed)
         ? closed.cause
         : undefined;
-      for (const window of yield* listWindows) {
+      const main = yield* liveMain;
+      const allWindows = yield* listWindows;
+      // Destroy the main window before child pop-outs so its renderer never treats a child
+      // pop-out teardown as a user-initiated close and wipes persisted pop-out windows.
+      const ordered = Option.isSome(main)
+        ? [main.value, ...allWindows.filter((window) => window !== main.value)]
+        : allWindows;
+      for (const window of ordered) {
+        if (yield* isWindowDestroyed(window)) {
+          continue;
+        }
         const exit = yield* Effect.exit(
           Effect.try({
             try: () => window.destroy(),

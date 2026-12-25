@@ -110,6 +110,7 @@ import {
 import type { DetailRoutes } from "../../routes.ts";
 import { useDeviceSupportEnabled, useThreadDevicePreviewCount } from "../../state/device.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
+import { AgentLeftoversLine } from "./AgentLeftoversLine.tsx";
 import { usePromptSuggestion } from "./usePromptSuggestion.ts";
 import { useCanMoveThreads } from "../../state/peerLinks.ts";
 import { useServerBrowserEnabled, useThreadServerBrowserTabCount } from "../../state/preview.ts";
@@ -1290,6 +1291,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       userInput,
     ],
   );
+  const listsLeftovers = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.agentLeftovers === true,
+  );
   const composerAccessory = useMemo(
     () => (
       <>
@@ -1322,6 +1327,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             onClose={accessory === "background" ? hideAccessory : null}
           />
         ) : null}
+        {listsLeftovers ? <AgentLeftoversLine threadRef={threadRef} /> : null}
         <ThreadInlineWorkflowCards threadRef={threadRef} />
         <ThreadStatusPills
           threadRef={threadRef}
@@ -1350,6 +1356,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       guestShare,
       hasSubagents,
       hideAccessory,
+      listsLeftovers,
       missingWorkspace,
       openThreadReview,
       runControls.queuedCount,

@@ -310,6 +310,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
           Effect.succeed(options.currentBranch === undefined ? "dev" : options.currentBranch),
         prepareWorktreeCheckout: () => Effect.succeed(Effect.succeed(null)),
         fetchWorktreeBaseCommit,
+        jujutsuCommandFor: () => Effect.succeed(null),
         createWorktree,
         removeWorktree,
         deleteLocalBranch,

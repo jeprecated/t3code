@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
 import { createMemoryStorage } from "./lib/storage";
+import { hostRightPanel } from "./rightPanelHosts";
 import {
-  hostRightPanel,
   isPreviewFileSurface,
   migratePersistedRightPanelState,
   openPanelInPlace,

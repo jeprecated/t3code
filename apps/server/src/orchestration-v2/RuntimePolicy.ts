@@ -8,7 +8,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as ThreadScratch from "../process/ThreadScratch.ts";
 
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -144,6 +146,7 @@ export const layerFromProjectStore: Layer.Layer<
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const { managedPolicy } = serverSettings;
+    const threadScratch = yield* Effect.serviceOption(ThreadScratch.ThreadScratch);
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
@@ -199,6 +202,16 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
+        // An instance with its own temporary folder keeps it.
+        const readScratch = Effect.gen(function* () {
+          const { providerInstances: instances } = yield* serverSettings.getSettings;
+          const variables = instances[input.modelSelection.instanceId]?.environment ?? [];
+          const directory =
+            Option.isNone(threadScratch) || variables.some(({ name }) => name === "TMPDIR")
+              ? undefined
+              : yield* threadScratch.value.ensure(input.thread.id);
+          return directory === undefined ? {} : { TMPDIR: Redacted.make(directory) };
+        }).pipe(Effect.orElseSucceed(() => ({})));
         // A GitHub token set on the provider instance itself names who that agent is.
         const readEnvironment = serverSettings.getSettings.pipe(
           Effect.map((settings) =>
@@ -211,9 +224,11 @@ export const layerFromProjectStore: Layer.Layer<
             instanceSetsToken ? Effect.succeed({}) : agentEnvironment.forCheckout(cwd),
           ),
         );
-        const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
-          concurrency: 2,
-        });
+        const [workspace, sourceControl, scratch] = yield* Effect.all(
+          [readWorkspace, readEnvironment, readScratch],
+          { concurrency: 3 },
+        );
+        const environment = { ...sourceControl, ...scratch };
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),

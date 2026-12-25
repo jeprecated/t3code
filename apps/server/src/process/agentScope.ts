@@ -6,8 +6,10 @@ import {
   type AgentProcess,
   AgentScope,
   agentScopeCommand,
+  type AgentScopeCommand,
   type AgentScopeShape,
   type AgentSystemdScope,
+  withPathPrefix,
 } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
@@ -154,11 +156,22 @@ function makeWindows(): AgentScopeShape {
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   if (platform === "win32") return makeWindows();
+  const pathPrefixByThread = new Map<string, string>();
+  const setPathPrefix: AgentScopeShape["setPathPrefix"] = (threadId, directory) =>
+    Effect.sync(() => {
+      if (directory === undefined) pathPrefixByThread.delete(threadId);
+      else pathPrefixByThread.set(threadId, directory);
+    });
+  const prefixed = (threadId: string | undefined) => (launch: AgentScopeCommand) =>
+    withPathPrefix(launch, threadId === undefined ? undefined : pathPrefixByThread.get(threadId));
   if (platform === "darwin") {
     const clock = yield* Clock.Clock;
     const roots = new Map<number, AgentProcess>();
+    const unscoped = AgentScope.defaultValue();
     return {
-      ...AgentScope.defaultValue(),
+      ...unscoped,
+      wrap: (input) => unscoped.wrap(input).pipe(Effect.map(prefixed(input.threadId))),
+      setPathPrefix,
       processes: {
         roots,
         register(pid, agent, threadId) {
@@ -171,7 +184,14 @@ export const make = Effect.gen(function* () {
       },
     } satisfies AgentScopeShape;
   }
-  if (platform !== "linux") return AgentScope.defaultValue();
+  if (platform !== "linux") {
+    const unscoped = AgentScope.defaultValue();
+    return {
+      ...unscoped,
+      wrap: (input) => unscoped.wrap(input).pipe(Effect.map(prefixed(input.threadId))),
+      setPathPrefix,
+    } satisfies AgentScopeShape;
+  }
 
   const runner = yield* ProcessRunner.ProcessRunner;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -672,55 +692,57 @@ export const make = Effect.gen(function* () {
     if (scope !== undefined) yield* track(scope.systemctl, threadId, undefined);
   });
 
+  const scoped = Effect.fn("AgentScope.wrap")(function* ({
+    command,
+    args,
+    name,
+    threadId,
+    env,
+    survivesRestart,
+    shared,
+  }: Parameters<AgentScopeShape["wrap"]>[0]) {
+    const resolved = yield* resolve(command, env ?? hostEnvironment);
+    if (resolved === null) return { command, args };
+    const scope = yield* systemd;
+    if (scope === undefined) return agentScopeCommand({ command: resolved, args, shell });
+    yield* scope.applyMemoryLimits;
+    const unit = unitName(name, "scope");
+    // An agent outlives a tool's OOM kill. Terminals and preview browsers have no agent to spare.
+    const continuing = scope.supportsOomPolicy && (shared === true || threadId !== undefined);
+    // A continuing shared scope cannot attribute a tool's OOM to one thread.
+    // Clear the launch thread's previous scope instead.
+    const owned = threadId !== undefined && !(continuing && shared === true);
+    if (threadId !== undefined)
+      yield* track(scope.systemctl, threadId, owned ? unit : undefined, shared === true);
+    const systemdScope: AgentSystemdScope = {
+      systemdRun: scope.systemdRun,
+      runtimeDir: scope.runtimeDir,
+      slice: survivesRestart === true ? AGENT_SLICE : ownedSlice,
+      unit,
+      // Without an owning thread nothing reads the result, so let systemd
+      // unload the unit even when it fails.
+      options: [
+        ...SCOPE_OPTIONS,
+        ...(scope.supportsOomPolicy
+          ? [`--property=OOMPolicy=${continuing ? "continue" : "stop"}`]
+          : []),
+        ...(owned ? [] : ["--collect"]),
+      ],
+    };
+    return {
+      ...agentScopeCommand({
+        ...(owned && continuing
+          ? { command: shell, args: ["-c", HOLD_SCRIPT, "t3-agent", anchor(resolved), ...args] }
+          : { command: anchor(resolved), args }),
+        scope: systemdScope,
+        shell,
+      }),
+      unit,
+    };
+  });
+
   return {
-    wrap: Effect.fn("AgentScope.wrap")(function* ({
-      command,
-      args,
-      name,
-      threadId,
-      env,
-      survivesRestart,
-      shared,
-    }) {
-      const resolved = yield* resolve(command, env ?? hostEnvironment);
-      if (resolved === null) return { command, args };
-      const scope = yield* systemd;
-      if (scope === undefined) return agentScopeCommand({ command: resolved, args, shell });
-      yield* scope.applyMemoryLimits;
-      const unit = unitName(name, "scope");
-      // An agent outlives a tool's OOM kill. Terminals and preview browsers have no agent to spare.
-      const continuing = scope.supportsOomPolicy && (shared === true || threadId !== undefined);
-      // A continuing shared scope cannot attribute a tool's OOM to one thread.
-      // Clear the launch thread's previous scope instead.
-      const owned = threadId !== undefined && !(continuing && shared === true);
-      if (threadId !== undefined)
-        yield* track(scope.systemctl, threadId, owned ? unit : undefined, shared === true);
-      const systemdScope: AgentSystemdScope = {
-        systemdRun: scope.systemdRun,
-        runtimeDir: scope.runtimeDir,
-        slice: survivesRestart === true ? AGENT_SLICE : ownedSlice,
-        unit,
-        // Without an owning thread nothing reads the result, so let systemd
-        // unload the unit even when it fails.
-        options: [
-          ...SCOPE_OPTIONS,
-          ...(scope.supportsOomPolicy
-            ? [`--property=OOMPolicy=${continuing ? "continue" : "stop"}`]
-            : []),
-          ...(owned ? [] : ["--collect"]),
-        ],
-      };
-      return {
-        ...agentScopeCommand({
-          ...(owned && continuing
-            ? { command: shell, args: ["-c", HOLD_SCRIPT, "t3-agent", anchor(resolved), ...args] }
-            : { command: anchor(resolved), args }),
-          scope: systemdScope,
-          shell,
-        }),
-        unit,
-      };
-    }),
+    wrap: (input) => scoped(input).pipe(Effect.map(prefixed(input.threadId))),
     oomKilled,
     stop,
     hold: (unit, pid) =>
@@ -731,6 +753,7 @@ export const make = Effect.gen(function* () {
     kill,
     controlGroups,
     clear,
+    setPathPrefix,
   } satisfies AgentScopeShape;
 });
 

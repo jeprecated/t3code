@@ -62,6 +62,13 @@ export interface BranchNameGenerationResult {
   branch: string;
 }
 
+export interface ThreadTitleGroupingInput {
+  readonly instructions: string;
+  readonly existingGroups: ReadonlyArray<string>;
+  readonly environmentName?: string | undefined;
+  readonly workspacePath?: string | undefined;
+}
+
 export interface ThreadTitleGenerationInput {
   linkedContext?: string | undefined;
   cwd: string;
@@ -71,6 +78,7 @@ export interface ThreadTitleGenerationInput {
   forkSource?: ThreadTitleForkSource | undefined;
   attachments?: ReadonlyArray<ChatAttachment> | undefined;
   instructions?: string | undefined;
+  grouping?: ThreadTitleGroupingInput | undefined;
   modelSelection: ModelSelection;
   projectId?: ProjectId | null | undefined;
 }
@@ -78,6 +86,7 @@ export interface ThreadTitleGenerationInput {
 export interface ThreadTitleGenerationResult {
   title: string;
   needsRefinement?: boolean | undefined;
+  group?: string | null | undefined;
   /** The model would not title the thread, so `title` is not one. */
   declined?: boolean | undefined;
 }

@@ -1,4 +1,10 @@
 import {
+  AgentLeftoverList,
+  AgentLeftoversResolveError,
+  AgentLeftoversResolveInput,
+} from "./agentLeftovers.ts";
+import { LargeThreadDiskUsage, ThreadDiskUsageSnapshot } from "./threadDiskUsage.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -367,6 +373,7 @@ import {
   PreviewEvent,
   PreviewListInput,
   PreviewListResult,
+  PreviewListExternalTabsResult,
   PreviewClearProfileError,
   PreviewClearProfileInput,
   PreviewReportProfilesInput,
@@ -631,10 +638,12 @@ export const WS_METHODS = {
   previewAdjust: "preview.adjust",
   previewClose: "preview.close",
   previewList: "preview.list",
+  previewListExternalTabs: "preview.listExternalTabs",
   previewClearProfile: "preview.clearProfile",
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
+  agentLeftoversResolve: "agentLeftovers.resolve",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -817,6 +826,9 @@ export const WS_METHODS = {
   subscribePreviewEvents: "subscribePreviewEvents",
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
+  subscribeAgentLeftovers: "subscribeAgentLeftovers",
+  subscribeThreadDiskUsage: "subscribeThreadDiskUsage",
+  subscribeLargeThreadDiskUsage: "subscribeLargeThreadDiskUsage",
   subscribeDeviceState: "subscribeDeviceState",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
@@ -2267,6 +2279,12 @@ const WsPreviewListRpc = Rpc.make(WS_METHODS.previewList, {
   error: EnvironmentAuthorizationError,
 });
 
+const WsPreviewListExternalTabsRpc = Rpc.make(WS_METHODS.previewListExternalTabs, {
+  payload: Schema.Struct({}),
+  success: PreviewListExternalTabsResult,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsPreviewClearProfileRpc = Rpc.make(WS_METHODS.previewClearProfile, {
   payload: PreviewClearProfileInput,
   error: Schema.Union([PreviewClearProfileError, EnvironmentAuthorizationError]),
@@ -2306,6 +2324,32 @@ const WsSubscribeDiscoveredLocalServersRpc = Rpc.make(WS_METHODS.subscribeDiscov
     configuredUrls: Schema.optional(ConfiguredLocalServerUrls),
   }),
   success: DiscoveredLocalServerList,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsAgentLeftoversResolveRpc = Rpc.make(WS_METHODS.agentLeftoversResolve, {
+  payload: AgentLeftoversResolveInput,
+  error: Schema.Union([AgentLeftoversResolveError, EnvironmentAuthorizationError]),
+});
+
+const WsSubscribeAgentLeftoversRpc = Rpc.make(WS_METHODS.subscribeAgentLeftovers, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: AgentLeftoverList,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsSubscribeThreadDiskUsageRpc = Rpc.make(WS_METHODS.subscribeThreadDiskUsage, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: ThreadDiskUsageSnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsSubscribeLargeThreadDiskUsageRpc = Rpc.make(WS_METHODS.subscribeLargeThreadDiskUsage, {
+  payload: Schema.Struct({}),
+  success: LargeThreadDiskUsage,
   error: EnvironmentAuthorizationError,
   stream: true,
 });
@@ -2539,6 +2583,16 @@ const WsOrchestrationV2SubscribeCommandOutputRpc = Rpc.make(
   {
     payload: OrchestrationV2RpcSchemas.subscribeCommandOutput.input,
     success: OrchestrationV2RpcSchemas.subscribeCommandOutput.output,
+    error: Schema.Union([OrchestrationV2CommandOutputError, EnvironmentAuthorizationError]),
+    stream: true,
+  },
+);
+
+const WsOrchestrationV2SubscribeBackgroundTaskOutputRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.subscribeBackgroundTaskOutput,
+  {
+    payload: OrchestrationV2RpcSchemas.subscribeBackgroundTaskOutput.input,
+    success: OrchestrationV2RpcSchemas.subscribeBackgroundTaskOutput.output,
     error: Schema.Union([OrchestrationV2CommandOutputError, EnvironmentAuthorizationError]),
     stream: true,
   },
@@ -3034,6 +3088,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPreviewAdjustRpc,
   WsPreviewCloseRpc,
   WsPreviewListRpc,
+  WsPreviewListExternalTabsRpc,
   WsPreviewClearProfileRpc,
   WsPreviewReportProfilesRpc,
   WsPreviewReportStatusRpc,
@@ -3041,6 +3096,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeHtmlPreviewThemeRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,
+  WsAgentLeftoversResolveRpc,
+  WsSubscribeAgentLeftoversRpc,
+  WsSubscribeThreadDiskUsageRpc,
+  WsSubscribeLargeThreadDiskUsageRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,
   WsDeviceTestHostRpc,
@@ -3078,5 +3137,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeShellRpc,
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
+  WsOrchestrationV2SubscribeBackgroundTaskOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 ).middleware(RpcScopeAuthorization);

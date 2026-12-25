@@ -8,7 +8,10 @@ import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "snooze-window"
+  | `snooze-window:${string}`
   | "popout"
+  | "popout-group"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -111,6 +114,11 @@ export interface ThreadActionMenuState {
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
   readonly isPoppedOut?: boolean;
+  /** Labs pop-out windows are on, or the thread's group has a window to return from. */
+  readonly canPopoutGroup?: boolean;
+  readonly isGroupPoppedOut?: boolean;
+  /** True when the thread header is rendered inside an open pop-out window that can be snoozed. */
+  readonly canSnoozeWindow?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
@@ -164,11 +172,14 @@ export type SidebarThreadMenuState = Omit<
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (action.startsWith("snooze-window:")) return false;
   return ![
     "find",
     "organize",
     "hand-off",
+    "snooze-window",
     "popout",
+    "popout-group",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -273,6 +284,29 @@ function withShortcutDetails(
     const label = command ? shortcutLabel(command) : null;
     return label ? { ...item, detail: label } : item;
   });
+}
+
+function snoozeWindowChildren(
+  presets: ReadonlyArray<SnoozePreset>,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return [
+    {
+      id: "snooze-window:indefinite" as const,
+      label: resolve(msg("Until I open it")),
+    },
+    ...presets.map((preset, index) => ({
+      id: `snooze-window:${preset.id}` as const,
+      label: preset.label,
+      detail: preset.whenLabel,
+      ...(index === 0 ? { separatorBefore: true } : {}),
+    })),
+    {
+      id: "snooze-window:custom" as const,
+      label: resolve(msg("Custom…")),
+      separatorBefore: true,
+    },
+  ];
 }
 
 function snoozeChildren(
@@ -541,11 +575,30 @@ export function buildThreadActionMenuItems(
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     // The way back leads a popped-out thread's menu.
+    ...(state.canSnoozeWindow
+      ? [
+          {
+            id: "snooze-window" as const,
+            label: resolve(msg("Snooze window")),
+            icon: "moon",
+            children: snoozeWindowChildren(state.snoozePresets, resolve),
+          },
+        ]
+      : []),
     ...(state.canPopout && state.isPoppedOut
       ? [
           {
             id: "popout" as const,
             label: resolve(msg("Return to main window")),
+            icon: "square-arrow-down-left",
+          },
+        ]
+      : []),
+    ...(state.canPopoutGroup && state.isGroupPoppedOut
+      ? [
+          {
+            id: "popout-group" as const,
+            label: resolve(msg("Return group to main window")),
             icon: "square-arrow-down-left",
           },
         ]
@@ -558,6 +611,15 @@ export function buildThreadActionMenuItems(
           {
             id: "popout" as const,
             label: resolve(msg("Pop out into window")),
+            icon: "square-arrow-out-up-right",
+          },
+        ]
+      : []),
+    ...(state.canPopoutGroup && !state.isGroupPoppedOut
+      ? [
+          {
+            id: "popout-group" as const,
+            label: resolve(msg("Pop out group into window")),
             icon: "square-arrow-out-up-right",
           },
         ]

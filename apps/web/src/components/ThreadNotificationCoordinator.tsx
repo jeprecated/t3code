@@ -28,6 +28,7 @@ import { isWindowsPlatform } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
+import { readThreadOwnerGroup } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
@@ -48,7 +49,13 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
-import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
+import { revealOrWakeOwningPopout, revealOrWakeThreadPopout } from "../threadPopoutActions";
+import {
+  isGroupPoppedOut,
+  isThreadPoppedOut,
+  isThreadPopoutFocused,
+  threadPopoutWindow,
+} from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -297,6 +304,15 @@ export function startThreadNotifications(
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
+    const threadGroupId = readThreadOwnerGroup(threadRef)?.id;
+    const ownedByPopout =
+      isThreadPoppedOut(threadRef) ||
+      threadPopoutWindow(threadRef) !== undefined ||
+      (threadGroupId !== undefined && isGroupPoppedOut(threadGroupId));
+    // A side chat without its own window is a tab in its parent's.
+    const revealPoppedOutThread = () =>
+      revealOrWakeThreadPopout(threadRef, m) ||
+      revealOrWakeOwningPopout(resolveThreadOpenRoute(threadRef, thread, false), m);
     const openThread = () =>
       void router.navigate({
         to: "/$environmentId/$threadId",
@@ -306,8 +322,8 @@ export function startThreadNotifications(
       inAppNotificationsEnabled &&
       document.visibilityState === "visible" &&
       document.hasFocus() &&
-      // The main window has only a placeholder for a popped-out thread.
-      (!isOnScreen(environmentId, thread) || isThreadPoppedOut(threadRef))
+      // The main window has only a placeholder for a popped-out thread or group.
+      (!isOnScreen(environmentId, thread) || ownedByPopout)
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
@@ -334,7 +350,7 @@ export function startThreadNotifications(
           children: m(msg("Open thread")),
           onClick: () => {
             toastManager.close(toastId);
-            if (revealThreadPopout(threadRef)) return;
+            if (revealPoppedOutThread()) return;
             openThread();
           },
         },
@@ -364,7 +380,7 @@ export function startThreadNotifications(
       notification.addEventListener("click", () => {
         notification.close();
         forgetNotification(tag, notification);
-        if (revealThreadPopout(threadRef)) return;
+        if (revealPoppedOutThread()) return;
         window.focus();
         void window.desktopBridge?.revealWindow().catch(() => undefined);
         openThread();

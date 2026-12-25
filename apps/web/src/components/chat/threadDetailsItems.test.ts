@@ -63,6 +63,7 @@ describe("thread details items", () => {
       "tasks",
       "usage",
       "context",
+      "disk",
       "machineLoad",
       "environment",
       "workspace",

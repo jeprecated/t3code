@@ -761,6 +761,7 @@ const runCleanupTest = <A, E>(
     | Digest.Digest
     | ServerConfig.ServerConfig
     | GitVcsDriver.GitVcsDriver
+    | ChildProcessSpawner.ChildProcessSpawner
     | Path.Path
     | ChildProcessSpawner.ChildProcessSpawner
     | Scope.Scope

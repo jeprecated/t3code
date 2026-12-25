@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   threadErrorText,
@@ -13,7 +17,7 @@ import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
-import { PoppedOutThreadState } from "./ThreadPopoutHost";
+import { PoppedOutDraftState, PoppedOutThreadState } from "./ThreadPopoutHost";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
@@ -21,9 +25,14 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
+import { usePopoutPanelHost } from "../lib/sideChatPane";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import { useThreadPopout } from "../threadPopoutStore";
-import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
+import { useDraftPopout, useGroupPopout, useThreadPopout } from "../threadPopoutStore";
+import {
+  useAnyEnvironmentHiding,
+  useQuietThreadShell,
+  useThreadOwnerGroup,
+} from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useEnvironmentShellStatus } from "../state/shell";
@@ -102,8 +111,12 @@ export function ThreadRouteView({
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
-  // One view per thread: its own window has the chat, so this one offers the way back.
-  const poppedOut = useThreadPopout(serverThreadRef) !== undefined;
+  const draftThreadRef =
+    draftSession !== null
+      ? (draftSession.promotedTo ??
+        scopeThreadRef(draftSession.environmentId, draftSession.threadId))
+      : draftRedirect;
+  const canonicalThreadRef = serverThreadRef ?? draftThreadRef;
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
@@ -150,11 +163,31 @@ export function ThreadRouteView({
     unlistedThreadRef === null || unlistedThread === null
       ? null
       : visibilityParentKey(unlistedThreadRef.environmentId, unlistedThread);
-  const unlistedParentShell = useQuietThreadShell(
-    unlistedParentKey === null ? null : parseThreadKey(unlistedParentKey),
-  );
-  const hidingAnywhere = useAnyEnvironmentHiding();
+  const unlistedParentRef = unlistedParentKey === null ? null : parseThreadKey(unlistedParentKey);
+  const unlistedParentShell = useQuietThreadShell(unlistedParentRef);
+  const serverOwnerGroup = useThreadOwnerGroup(serverThreadRef);
+  const unlistedParentOwnerGroup = useThreadOwnerGroup(unlistedParentRef);
   const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
+  const draftRedirectOwnerGroup = useThreadOwnerGroup(draftRedirect ?? null);
+  const ownedGroup =
+    serverOwnerGroup ??
+    unlistedThread?.group ??
+    unlistedParentOwnerGroup ??
+    draftSession?.group ??
+    draftRedirectOwnerGroup ??
+    null;
+  const groupPopout = useGroupPopout(ownedGroup?.id ?? null);
+  // One view per thread, and every thread of a popped-out group stays owned by its group window so
+  // switching threads inside that window never flips or reloads the main window.
+  const popoutHost = usePopoutPanelHost(canonicalThreadRef);
+  const poppedOut =
+    useThreadPopout(canonicalThreadRef) !== undefined ||
+    groupPopout !== undefined ||
+    popoutHost !== null;
+  const draftPoppedOut =
+    useDraftPopout(draftId) !== undefined ||
+    (draftSession?.group?.id != null && groupPopout !== undefined);
+  const hidingAnywhere = useAnyEnvironmentHiding();
   const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
   // Cached detail can predate a tag or an archive, so while hiding an off-shell thread opens only
   // as the child of a loaded, visible parent (lineage never changes); anything else stays closed.
@@ -206,6 +239,10 @@ export function ThreadRouteView({
     ) {
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
       redirect = <Navigate to="/" replace />;
+    } else if (draftPoppedOut) {
+      view = <PoppedOutDraftState draftId={target.draftId} />;
+    } else if (draftSession && poppedOut && draftThreadRef) {
+      view = <PoppedOutThreadState threadRef={draftThreadRef} />;
     } else if (draftSession) {
       view = (
         <ChatView
@@ -222,6 +259,15 @@ export function ThreadRouteView({
       redirect = <Navigate to="/" replace />;
     } else if (draftRedirect && hidingAnywhere && draftRedirectShell === null) {
       // While hiding, a thread outside the live list is judged by the server route, unmounted here.
+      redirect = (
+        <Navigate
+          to="/$environmentId/$threadId"
+          params={buildThreadRouteParams(draftRedirect)}
+          replace
+        />
+      );
+    } else if (draftRedirect && poppedOut) {
+      view = <PoppedOutThreadState threadRef={draftRedirect} ownerGroup={ownedGroup} />;
       redirect = (
         <Navigate
           to="/$environmentId/$threadId"
@@ -262,7 +308,7 @@ export function ThreadRouteView({
     view = (
       <>
         {isElectron ? <WorkspacePageHeader electron /> : null}
-        <PoppedOutThreadState threadRef={target.threadRef} />
+        <PoppedOutThreadState threadRef={target.threadRef} ownerGroup={ownedGroup} />
       </>
     );
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {

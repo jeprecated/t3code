@@ -384,8 +384,13 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
       ...buildThreadTitlePrompt(input),
       modelSelection: input.modelSelection,
     });
+    const group =
+      "group" in generated && typeof generated.group === "string"
+        ? generated.group.trim() || undefined
+        : undefined;
     return {
       title: yield* generatedThreadTitle(generated.title),
+      ...(group !== undefined ? { group } : {}),
       ...("declined" in generated && generated.declined ? { declined: true } : {}),
     };
   });

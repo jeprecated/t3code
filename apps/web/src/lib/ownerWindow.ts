@@ -37,3 +37,12 @@ export function isHTMLElementOfAnyWindow(target: EventTarget | null): target is 
 export function isShadowRootOfAnyWindow(node: Node): node is ShadowRoot {
   return node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in node;
 }
+
+/** `instanceof HTMLElement` for an element owned by either the main window or a pop-out window. */
+export function isHtmlElementOfAnyWindow(target: EventTarget | null): target is HTMLElement {
+  if (!isElementOfAnyWindow(target)) return false;
+  // React portals create elements in the main window and adopt them into pop-outs, so either constructor matches.
+  if (target instanceof HTMLElement) return true;
+  const htmlElementCtor = target.ownerDocument.defaultView?.HTMLElement;
+  return htmlElementCtor !== undefined && target instanceof htmlElementCtor;
+}

@@ -4,13 +4,14 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { isThreadPoppedOut } from "../threadPopoutStore";
+import { isElementOfAnyWindow, isHtmlElementOfAnyWindow } from "./ownerWindow";
 
 export type TerminalFocusOwner = "drawer" | "right-panel";
 
 /** `doc` is the window to ask about: each thread pop-out has its own focus. */
 export function getTerminalFocusOwner(doc: Document = document): TerminalFocusOwner | null {
   const activeElement = doc.activeElement;
-  if (!(activeElement instanceof HTMLElement)) return null;
+  if (!isHtmlElementOfAnyWindow(activeElement)) return null;
   if (!activeElement.isConnected) return null;
   const owner = activeElement.closest<HTMLElement>("[data-terminal-owner]")?.dataset.terminalOwner;
   if (owner === "drawer" || owner === "right-panel") return owner;
@@ -21,12 +22,15 @@ export function isTerminalFocused(doc: Document = document): boolean {
   return getTerminalFocusOwner(doc) !== null;
 }
 
-export function subscribeToTerminalFocusChanges(listener: () => void): () => void {
-  window.addEventListener("focusin", listener, true);
-  window.addEventListener("focusout", listener, true);
+export function subscribeToTerminalFocusChanges(
+  listener: () => void,
+  view: Window = window,
+): () => void {
+  view.addEventListener("focusin", listener, true);
+  view.addEventListener("focusout", listener, true);
   return () => {
-    window.removeEventListener("focusin", listener, true);
-    window.removeEventListener("focusout", listener, true);
+    view.removeEventListener("focusin", listener, true);
+    view.removeEventListener("focusout", listener, true);
   };
 }
 
@@ -196,12 +200,12 @@ export function restoreFocusOnThreadEnter(
   };
   const onPointerDown = (event: Event) => {
     if (pendingFocus?.threadKey !== threadKey) return;
-    if (typeof Element === "undefined" || !(event.target instanceof Element)) return;
+    if (!isElementOfAnyWindow(event.target)) return;
     if (!isTerminalElement(event.target)) pendingFocus = null;
   };
   const onKeyDown = (event: Event) => {
     if (pendingFocus?.threadKey !== threadKey) return;
-    if (typeof Element === "undefined" || !(event.target instanceof Element)) return;
+    if (!isElementOfAnyWindow(event.target)) return;
     const key = "key" in event && typeof event.key === "string" ? event.key : "";
     if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return;
     if (
