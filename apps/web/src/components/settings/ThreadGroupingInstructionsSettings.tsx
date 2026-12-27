@@ -82,7 +82,7 @@ export function ThreadGroupingInstructionsSettings() {
         );
       }}
       {...searchableSetting("thread-grouping-instructions")}
-      description={gt`Automatically places new ungrouped threads into an existing thread group during initial title generation.`}
+      description={gt`Automatically places new ungrouped threads into an existing thread group when you send the first message.`}
       resetAction={
         mixed || settings.threadGroupingInstructions !== "" ? (
           <SettingResetButton

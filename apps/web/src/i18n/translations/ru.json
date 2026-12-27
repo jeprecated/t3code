@@ -22073,7 +22073,7 @@
   "fa7d4ad3c25e571f": "Выберите, что показывает карточка сведений о треде. На карточке щёлкните правой кнопкой, чтобы открыть этот список, или перетащите элемент, чтобы переместить его.",
   "924e03e2b25540c1": "Сбросить сведения о треде к значению по умолчанию",
   "6376ba05eace0f70": ["Сведения о треде: включено ", ["enabled"], " из ", ["total"]],
-  "6a54f1d1200038c2": "Automatically places new ungrouped threads into an existing thread group during initial title generation.",
+  "9b630e96203867d0": "Автоматически помещает новые треды без группы в существующую группу тредов, когда вы отправляете первое сообщение.",
   "ce4a5605c3c6f074": "Reset thread grouping instructions to default",
   "e9cb3713e2f73c66": "Group deploy and infra threads into \"Ops\". Leave one-off questions ungrouped.",
   "101fae6e491fcc9e": "Добавляется к промпту для новых и перегенерированных заголовков тредов.",

@@ -10,6 +10,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
+  ScheduledTaskId,
   RunId,
   TextGenerationError,
   ThreadId,
@@ -782,5 +783,95 @@ describe("ThreadTitleRegenerationService", () => {
           assert.isUndefined((yield* threads.getThreadProjection(threadId)).thread.group);
         }).pipe(Effect.provide(harness.layer));
       }),
+  );
+
+  it.effect("groups a thread the user started with its own title, and keeps that title", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({
+        threadGroupsEnabled: true,
+        settings: { threadGroupingInstructions: "Group ops work into Ops." },
+        generateTitle: () => Effect.succeed({ title: "Generated title", group: "Ops" }),
+      });
+      yield* Effect.gen(function* () {
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+        const opsGroup = { id: "group-ops", name: "Ops" };
+
+        const start = Effect.fnUntraced(function* (
+          key: string,
+          overrides: {
+            readonly createdBy?: "user" | "agent";
+            readonly scheduledTaskId?: ScheduledTaskId;
+          } = {},
+        ) {
+          const threadId = ThreadId.make(`thread:titled:${key}`);
+          const createdBy = overrides.createdBy ?? "user";
+          yield* threads.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make(`command:titled:${key}:create`),
+            threadId,
+            projectId,
+            title: "Chosen title",
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            createdBy,
+            creationSource: "mobile",
+          });
+          const send = Effect.fnUntraced(function* (command: string) {
+            const requestId = CommandId.make(`command:titled:${key}:${command}`);
+            yield* threads.dispatch({
+              type: "message.dispatch",
+              commandId: requestId,
+              threadId,
+              messageId: MessageId.make(`${requestId}:message`),
+              text: "Restart the queue worker",
+              attachments: [],
+              modelSelection,
+              dispatchMode: { type: "defer_start" },
+              createdBy,
+              creationSource: "mobile",
+              ...(overrides.scheduledTaskId === undefined
+                ? {}
+                : { scheduledTaskId: overrides.scheduledTaskId }),
+            });
+            const request = (yield* outbox.listByCommandId(requestId))
+              .map((effect) => effect.request)
+              .find((candidate) => candidate.type === "thread-title.generate");
+            return { requestId, request };
+          });
+          return { threadId, send };
+        });
+
+        const seed = yield* start("seed");
+        yield* threads.dispatch({
+          type: "thread.group.set",
+          commandId: CommandId.make("command:titled:seed:group"),
+          threadId: seed.threadId,
+          group: opsGroup,
+        });
+        assert.isUndefined((yield* seed.send("grouped")).request);
+
+        const agent = yield* start("agent", { createdBy: "agent" });
+        assert.isUndefined((yield* agent.send("first")).request);
+        const scheduled = yield* start("scheduled", {
+          scheduledTaskId: ScheduledTaskId.make("scheduled-task:titled"),
+        });
+        assert.isUndefined((yield* scheduled.send("first")).request);
+
+        const titled = yield* start("user");
+        const { requestId, request } = yield* titled.send("first");
+        if (request === undefined) return assert.fail("The first message queued no grouping job.");
+        assert.isUndefined((yield* titled.send("second")).request);
+        yield* service.execute({ threadId: titled.threadId, requestId, kind: request.kind });
+
+        const updated = (yield* threads.getThreadProjection(titled.threadId)).thread;
+        assert.equal(updated.title, "Chosen title");
+        assert.deepEqual(updated.group, opsGroup);
+      }).pipe(Effect.provide(harness.layer));
+    }),
   );
 });

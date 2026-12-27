@@ -20832,7 +20832,7 @@
   "fa7d4ad3c25e571f": "Choisissez ce qu’affiche la carte des détails du fil. Sur la carte, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer.",
   "924e03e2b25540c1": "Réinitialiser les détails du fil à la valeur par défaut",
   "6376ba05eace0f70": ["Détails du fil : ", ["enabled"], " sur ", ["total"], " activés"],
-  "6a54f1d1200038c2": "Automatically places new ungrouped threads into an existing thread group during initial title generation.",
+  "9b630e96203867d0": "Place automatiquement les nouveaux fils sans groupe dans un groupe de fils existant lorsque vous envoyez le premier message.",
   "ce4a5605c3c6f074": "Reset thread grouping instructions to default",
   "e9cb3713e2f73c66": "Group deploy and infra threads into \"Ops\". Leave one-off questions ungrouped.",
   "101fae6e491fcc9e": "Ajouté au prompt pour les titres de fil nouveaux ou régénérés.",

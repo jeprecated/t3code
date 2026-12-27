@@ -22246,7 +22246,7 @@
   "fa7d4ad3c25e571f": "Wybierz, co pokazuje karta szczegółów wątku. Na karcie kliknij prawym przyciskiem, aby otworzyć tę listę, albo przeciągnij element, aby go przenieść.",
   "924e03e2b25540c1": "Zresetuj szczegóły wątku do domyślnych",
   "6376ba05eace0f70": ["Szczegóły wątku: włączone ", ["enabled"], " z ", ["total"]],
-  "6a54f1d1200038c2": "Automatically places new ungrouped threads into an existing thread group during initial title generation.",
+  "9b630e96203867d0": "Automatycznie umieszcza nowe wątki bez grupy w istniejącej grupie wątków, gdy wysyłasz pierwszą wiadomość.",
   "ce4a5605c3c6f074": "Reset thread grouping instructions to default",
   "e9cb3713e2f73c66": "Group deploy and infra threads into \"Ops\". Leave one-off questions ungrouped.",
   "101fae6e491fcc9e": "Dołączane do promptu przy nowych i ponownie generowanych tytułach wątków.",

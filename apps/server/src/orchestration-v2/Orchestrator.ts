@@ -860,7 +860,7 @@ function pendingThreadTitleGenerationEffect(
   commandId: CommandId,
   threadId: ThreadId,
   kind:
-    | { readonly type: "initial"; readonly messageId: MessageId }
+    | { readonly type: "initial"; readonly messageId: MessageId; readonly keepTitle?: boolean }
     | { readonly type: "regenerate" },
 ): PendingOrchestrationEffectV2 {
   return {
@@ -8607,6 +8607,27 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
       ]);
       projection = applyToProjection(projection, event);
+    } else if (
+      // A client that names its own thread skips the title job, which also picks the group.
+      command.createdBy === "user" &&
+      projection.thread.createdBy === "user" &&
+      command.scheduledTaskId === undefined &&
+      !isNativeMaintenanceCommand(command) &&
+      projection.thread.group == null &&
+      canShareGroup(projection.thread) &&
+      projection.runs.length === 0 &&
+      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled &&
+      (yield* projectionStore.getMessageCount(command.threadId).pipe(mapDispatchError(command))) ===
+        0
+    ) {
+      yield* Ref.update(effects, (existing) => [
+        ...existing,
+        pendingThreadTitleGenerationEffect(command.commandId, command.threadId, {
+          type: "initial",
+          messageId: command.messageId,
+          keepTitle: true,
+        }),
+      ]);
     }
     let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
     // Native goal commands must not steer an existing turn.

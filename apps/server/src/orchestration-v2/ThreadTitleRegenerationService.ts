@@ -42,7 +42,11 @@ export class ThreadTitleRegenerationService extends Context.Service<
       readonly threadId: ThreadId;
       readonly requestId: CommandId;
       readonly kind:
-        | { readonly type: "initial"; readonly messageId: MessageId }
+        | {
+            readonly type: "initial";
+            readonly messageId: MessageId;
+            readonly keepTitle?: boolean | undefined;
+          }
         | { readonly type: "regenerate" };
     }) => Effect.Effect<
       void,
@@ -204,6 +208,7 @@ const make = Effect.gen(function* () {
   const execute: ThreadTitleRegenerationService["Service"]["execute"] = Effect.fn(
     "ThreadTitleRegenerationService.execute",
   )(function* (input) {
+    const keepTitle = input.kind.type === "initial" && input.kind.keepTitle === true;
     const outcome: Outcome | { readonly status: "stale" } = yield* Effect.gen(function* () {
       const projection = yield* threads.getThreadRecords(
         input.threadId,
@@ -212,7 +217,7 @@ const make = Effect.gen(function* () {
           ? { messageIds: [input.kind.messageId] }
           : { messageRoles: ["user", "assistant"] },
       );
-      if (projection.thread.titleRegeneration?.requestId !== input.requestId) {
+      if (!keepTitle && projection.thread.titleRegeneration?.requestId !== input.requestId) {
         return { status: "stale" as const };
       }
 
@@ -276,6 +281,7 @@ const make = Effect.gen(function* () {
             (yield* threads.getShellSnapshot({ location: "active" })).threads,
           )
         : [];
+      if (keepTitle && existingGroups.length === 0) return { status: "stale" as const };
       const hostName =
         existingGroups.length > 0
           ? rawSettings.environmentName.trim() || (yield* HostProcess.Hostname).trim()
@@ -287,7 +293,9 @@ const make = Effect.gen(function* () {
         (yield* fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => false)));
       const result = yield* textGeneration.generateThreadTitle({
         cwd: worktreeExists ? worktreePath : project.value.workspaceRoot,
-        message: context.message,
+        message: keepTitle
+          ? `${projection.thread.title}\n\n${context.message}`.trim()
+          : context.message,
         projectTitle: project.value.title,
         attachments: context.attachments,
         ...(input.kind.type === "regenerate" ? { previousTitle: projection.thread.title } : {}),
@@ -343,7 +351,7 @@ const make = Effect.gen(function* () {
     if (outcome.status === "stale") {
       return;
     }
-    yield* complete({ ...input, outcome });
+    if (!keepTitle) yield* complete({ ...input, outcome });
     if (outcome.status !== "failed" && outcome.matchedGroup !== undefined) {
       yield* threads
         .dispatch({

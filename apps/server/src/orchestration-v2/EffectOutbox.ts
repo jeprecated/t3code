@@ -136,7 +136,12 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("thread-title.generate"),
     kind: Schema.Union([
-      Schema.Struct({ type: Schema.Literal("initial"), messageId: MessageId }),
+      Schema.Struct({
+        type: Schema.Literal("initial"),
+        messageId: MessageId,
+        /** The thread already has its title, so this only finds its group. */
+        keepTitle: Schema.optional(Schema.Boolean),
+      }),
       Schema.Struct({ type: Schema.Literal("regenerate") }),
     ]),
   }),
