@@ -119,7 +119,7 @@ export function backgroundTaskOutputFrames<E>(
   chunks: Stream.Stream<string, E>,
 ): Stream.Stream<OrchestrationV2CommandOutputFrame, E> {
   return Stream.suspend(() => {
-    let tail = EMPTY_TERMINAL_OUTPUT_SCREEN;
+    let tail = EMPTY_TERMINAL_OUTPUT;
     const opened: OrchestrationV2CommandOutputFrame = {
       kind: "replace",
       text: "",
@@ -130,12 +130,12 @@ export function backgroundTaskOutputFrames<E>(
       Stream.concat(
         chunks.pipe(
           Stream.map((chunk): OrchestrationV2CommandOutputFrame => {
-            tail = appendTerminalOutputScreen(tail, chunk);
+            tail = appendTerminalOutput(tail, chunk);
             // The first read can be a large backlog: send the bounded tail instead.
             return chunk.length > COMMAND_OUTPUT_MAX_APPEND_CHARS
               ? {
                   kind: "replace",
-                  text: terminalOutputResumeText(tail),
+                  text: tail.text + tail.pending,
                   truncated: tail.truncated,
                   running: true,
                 }
@@ -144,15 +144,12 @@ export function backgroundTaskOutputFrames<E>(
         ),
       ),
       Stream.concat(
-        Stream.suspend(() => {
-          const formatted = formatTerminalOutput(tail);
-          return Stream.succeed<OrchestrationV2CommandOutputFrame>({
-            kind: "replace",
-            text: formatted.text,
-            truncated: formatted.truncated,
-            running: false,
-          });
-        }),
+        Stream.sync((): OrchestrationV2CommandOutputFrame => ({
+          kind: "replace",
+          text: tail.text,
+          truncated: tail.truncated,
+          running: false,
+        })),
       ),
     );
   });
